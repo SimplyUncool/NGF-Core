@@ -15,15 +15,13 @@ const {
 const { createErrorEmbed, createSuccessEmbed } = require("./embeds.js");
 const { canRunLeagueAdmin } = require("./permissions.js");
 
-const dbPath = path.resolve(
-    process.env.SUPER_LEAGUE_DB_PATH || path.resolve(__dirname, "..", "users.json")
-);
-const configPath = path.join(path.dirname(dbPath), "tickets.json");
+const { readStoreRaw, writeStoreRaw } = require("./database.js");
 
 function loadConfig() {
     try {
-        if (!fs.existsSync(configPath)) return { guilds: {} };
-        const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+        const raw = readStoreRaw("tickets");
+        if (!raw) return { guilds: {} };
+        const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return { guilds: {} };
         if (!parsed.guilds || typeof parsed.guilds !== "object") parsed.guilds = {};
         return parsed;
@@ -34,10 +32,7 @@ function loadConfig() {
 }
 
 function saveConfig(config) {
-    fs.mkdirSync(path.dirname(configPath), { recursive: true });
-    const tempPath = `${configPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(tempPath, JSON.stringify(config, null, 2), { mode: 0o600 });
-    fs.renameSync(tempPath, configPath);
+    writeStoreRaw("tickets", JSON.stringify(config, null, 2));
 }
 
 function getGuildConfig(guildId) {
