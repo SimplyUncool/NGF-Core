@@ -22,7 +22,8 @@ const teamstaff = require("./commands/teamstaff.js");
 const teamswap = require("./commands/teamswap.js");
 const config = require("./commands/config.js");
 const { createErrorEmbed } = require("./commands/embeds.js");
-const { loadData } = require("./commands/database.js");
+const { loadData, initDatabase, flushDatabase } = require("./commands/database.js");
+const { isGuildAllowed } = require("./allowedGuilds.js");
 const { sendStaffCommandLog } = require("./commands/stafflog.js");
 
 const token = process.env.DISCORD_TOKEN;
@@ -67,6 +68,14 @@ async function safeInteractionError(interaction, message) {
 }
 
 client.on("interactionCreate", async interaction => {
+    if (!isGuildAllowed(interaction.guildId)) {
+        try {
+            if (interaction.isAutocomplete()) await interaction.respond([]);
+            else if (interaction.isRepliable()) await interaction.reply({ embeds: [createErrorEmbed("This server is not permitted to use this bot.", null)], ephemeral: true });
+        } catch (error) { if (!isUnknownInteraction(error)) console.error(error); }
+        return;
+    }
+
     if (interaction.isAutocomplete()) {
         const command = commands.get(interaction.commandName);
         if (!command?.autocomplete) return;
@@ -150,4 +159,15 @@ client.once("clientReady", async readyClient => {
     } catch (error) { console.error("Failed to refresh commands:", error); }
 });
 
-client.login(token);
+async function shutdown(signal) {
+    console.log(`${signal} received, flushing database writes...`);
+    try { await flushDatabase(); } catch (error) { console.error(error); }
+    process.exit(0);
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+(async () => {
+    await initDatabase();
+    await client.login(token);
+})().catch(error => { console.error("Startup failed:", error); process.exit(1); });

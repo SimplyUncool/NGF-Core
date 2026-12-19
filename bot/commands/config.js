@@ -18,11 +18,9 @@ const {
     EmbedBuilder
 } = require("discord.js");
 
-const { loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
+const { readStoreRaw, writeStoreRaw, loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
 const { createErrorEmbed, createSuccessEmbed } = require("./embeds.js");
 
-const dbPath = path.resolve(process.env.SUPER_LEAGUE_DB_PATH || path.join(__dirname, "..", "users.json"));
-const ticketConfigPath = path.join(path.dirname(dbPath), "tickets.json");
 
 function ownerOnly(interaction) {
     return Boolean(interaction.guild && interaction.guild.ownerId === interaction.user.id);
@@ -40,8 +38,9 @@ function ensureTicketConfig(config, guildId) {
 
 function loadTicketConfig() {
     try {
-        if (!fs.existsSync(ticketConfigPath)) return { guilds: {} };
-        const parsed = JSON.parse(fs.readFileSync(ticketConfigPath, "utf8"));
+        const raw = readStoreRaw("tickets");
+        if (!raw) return { guilds: {} };
+        const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return { guilds: {} };
         parsed.guilds ??= {};
         return parsed;
@@ -52,10 +51,7 @@ function loadTicketConfig() {
 }
 
 function saveTicketConfig(config) {
-    fs.mkdirSync(path.dirname(ticketConfigPath), { recursive: true });
-    const tempPath = `${ticketConfigPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(tempPath, JSON.stringify(config, null, 2), { mode: 0o600 });
-    fs.renameSync(tempPath, ticketConfigPath);
+    writeStoreRaw("tickets", JSON.stringify(config, null, 2));
 }
 
 function status(value) {
@@ -70,7 +66,7 @@ function mainEmbed(guild, data) {
     return new EmbedBuilder()
         .setColor(0x5865f2)
         .setAuthor({ name: guild.name, iconURL: guild.iconURL({ size: 128 }) ?? undefined })
-        .setTitle("Super League Configuration")
+        .setTitle("NextGen Football Configuration")
         .setDescription("Configure the league from the menus below.\n\n**Server owner only.** Changes are saved immediately.")
         .addFields(
             {
@@ -107,7 +103,7 @@ function mainEmbed(guild, data) {
                 inline: true
             }
         )
-        .setFooter({ text: "Super League • Server Owner Configuration" });
+        .setFooter({ text: "NextGen Football • Server Owner Configuration" });
 }
 
 function button(id, label, style = ButtonStyle.Primary) {
@@ -350,7 +346,7 @@ function savePanel(interaction, data, title, description, page) {
 const command = {
     data: new SlashCommandBuilder()
         .setName("config")
-        .setDescription("Open the Super League server configuration panel."),
+        .setDescription("Open the NextGen Football server configuration panel."),
 
     async execute(interaction) {
         if (!interaction.guild) return interaction.reply({ embeds: [createErrorEmbed("This command can only be used inside a server.")], ephemeral: true });
