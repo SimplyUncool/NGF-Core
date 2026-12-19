@@ -23,6 +23,7 @@ const teamswap = require("./commands/teamswap.js");
 const config = require("./commands/config.js");
 const { createErrorEmbed } = require("./commands/embeds.js");
 const { loadData, initDatabase, flushDatabase } = require("./commands/database.js");
+const { isGuildAllowed } = require("./allowedGuilds.js");
 const { sendStaffCommandLog } = require("./commands/stafflog.js");
 
 const token = process.env.DISCORD_TOKEN;
@@ -67,6 +68,14 @@ async function safeInteractionError(interaction, message) {
 }
 
 client.on("interactionCreate", async interaction => {
+    if (!isGuildAllowed(interaction.guildId)) {
+        try {
+            if (interaction.isAutocomplete()) await interaction.respond([]);
+            else if (interaction.isRepliable()) await interaction.reply({ embeds: [createErrorEmbed("This server is not permitted to use this bot.", null)], ephemeral: true });
+        } catch (error) { if (!isUnknownInteraction(error)) console.error(error); }
+        return;
+    }
+
     if (interaction.isAutocomplete()) {
         const command = commands.get(interaction.commandName);
         if (!command?.autocomplete) return;

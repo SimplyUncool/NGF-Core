@@ -5,7 +5,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const filePath = path.resolve(
-    process.env.SUPER_LEAGUE_DB_PATH ||
+    process.env.NGF_DB_PATH || process.env.SUPER_LEAGUE_DB_PATH ||
     path.resolve(__dirname, "..", "users.json")
 );
 
