@@ -10,6 +10,73 @@ const filePath = path.resolve(
 );
 
 const backupPath = `${filePath}.bak`;
+
+// Storage backend: Postgres (e.g. Neon) when DATABASE_URL is set, otherwise local JSON files.
+// Postgres mode keeps every document in memory (hydrated by initDatabase) so the
+// synchronous loadData/saveData API is unchanged; writes are queued to the database in order.
+const DATABASE_URL = process.env.DATABASE_URL || "";
+const usePg = Boolean(DATABASE_URL);
+const STORE_FILES = { users: filePath, tickets: path.join(path.dirname(filePath), "tickets.json") };
+const memoryStore = new Map();
+let pool = null;
+let writeChain = Promise.resolve();
+
+async function initDatabase() {
+    if (!usePg) return;
+    const { Pool } = require("pg");
+    pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
+    await pool.query(
+        "CREATE TABLE IF NOT EXISTS bot_store (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    );
+    const { rows } = await pool.query("SELECT key, value FROM bot_store");
+    for (const row of rows) memoryStore.set(row.key, row.value);
+
+    // One-time import of existing JSON files into an empty database.
+    for (const [key, file] of Object.entries(STORE_FILES)) {
+        if (memoryStore.has(key) || !fs.existsSync(file)) continue;
+        const raw = fs.readFileSync(file, "utf8");
+        if (!raw.trim()) continue;
+        memoryStore.set(key, raw);
+        await pool.query("INSERT INTO bot_store (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING", [key, raw]);
+        console.log(`Imported ${file} into the database.`);
+    }
+    console.log("Connected to Postgres storage.");
+}
+
+function queueWrite(key, raw) {
+    writeChain = writeChain
+        .then(() => pool.query(
+            "INSERT INTO bot_store (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+            [key, raw]
+        ))
+        .catch(error => console.error(`Failed to write "${key}" to the database:`, error));
+}
+
+async function flushDatabase() {
+    await writeChain;
+    if (pool) await pool.end().catch(() => {});
+}
+
+// Raw JSON documents other than the main database (e.g. ticket config).
+function readStoreRaw(key) {
+    if (usePg) return memoryStore.get(key) ?? null;
+    const file = STORE_FILES[key];
+    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+}
+
+function writeStoreRaw(key, raw) {
+    if (usePg) {
+        memoryStore.set(key, raw);
+        queueWrite(key, raw);
+        return;
+    }
+    const file = STORE_FILES[key];
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tempPath = `${file}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tempPath, raw, { mode: 0o600 });
+    fs.renameSync(tempPath, file);
+}
+
 const DB_META = Symbol("databaseMetadata");
 
 const STAFF_POSITIONS = [
@@ -161,6 +228,18 @@ function recoverDatabase(raw, source) {
 }
 
 function loadData() {
+    if (usePg) {
+        const raw = memoryStore.get("users");
+        if (raw === undefined) {
+            const data = createEmptyDatabase();
+            saveData(data);
+            return data;
+        }
+        const data = recoverDatabase(raw, "database");
+        if (!data) throw new Error("Database record is corrupted.");
+        return data;
+    }
+
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
 
     if (!fs.existsSync(filePath)) {
@@ -269,9 +348,12 @@ function saveData(data) {
     const meta = data?.[DB_META];
     let dataToWrite = data;
 
-    if (meta && fs.existsSync(filePath)) {
-        const currentRaw = fs.readFileSync(filePath, "utf8");
-        const current = recoverDatabase(currentRaw, filePath);
+    const currentRaw = usePg
+        ? memoryStore.get("users") ?? null
+        : fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : null;
+
+    if (meta && currentRaw !== null) {
+        const current = recoverDatabase(currentRaw, usePg ? "database" : filePath);
 
         if (current && hash(currentRaw) !== meta.hash) {
             dataToWrite = mergeThreeWay(meta.snapshot, data, current);
@@ -280,7 +362,12 @@ function saveData(data) {
 
     const normalized = normalizeData(dataToWrite);
     const raw = JSON.stringify(normalized, null, 4);
-    atomicWrite(raw);
+    if (usePg) {
+        memoryStore.set("users", raw);
+        queueWrite("users", raw);
+    } else {
+        atomicWrite(raw);
+    }
 
     if (data && typeof data === "object") {
         for (const key of Object.keys(data)) delete data[key];
@@ -309,6 +396,10 @@ module.exports = {
     STAFF_POSITIONS,
     EMPTY_TEAM_STAFF,
     loadData,
+    initDatabase,
+    flushDatabase,
+    readStoreRaw,
+    writeStoreRaw,
     normalizeData,
     getLogChannelId,
     getTransactionChannelId,
