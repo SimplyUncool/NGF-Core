@@ -20,6 +20,7 @@ const {
 
 const { readStoreRaw, writeStoreRaw, loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
 const { createErrorEmbed, createSuccessEmbed } = require("./embeds.js");
+const applicationcommands = require("./applicationcommands.js");
 
 
 function ownerOnly(interaction) {
@@ -101,6 +102,11 @@ function mainEmbed(guild, data) {
                 name: "Access",
                 value: "Echo and League Administration access lists",
                 inline: true
+            },
+            {
+                name: "Applications",
+                value: "Application types, questions, review and panel",
+                inline: true
             }
         )
         .setFooter({ text: "NextGen Football • Server Owner Configuration" });
@@ -119,7 +125,7 @@ function mainRows() {
             button("cfg_tickets", "Tickets"),
             button("cfg_access", "Access")
         ),
-        new ActionRowBuilder().addComponents(button("cfg_refresh", "Refresh", ButtonStyle.Secondary))
+        new ActionRowBuilder().addComponents(button("cfg_applications", "Applications"), button("cfg_refresh", "Refresh", ButtonStyle.Secondary))
     ];
 }
 
@@ -374,6 +380,7 @@ async function handleInteraction(interaction) {
         if (id === "cfg_limits") return interaction.update(buildLimits());
         if (id === "cfg_tickets") return interaction.update(buildTickets());
         if (id === "cfg_access") return interaction.update(buildAccess());
+        if (id === "cfg_applications") return interaction.update({ embeds: [applicationcommands.home(interaction.guild, loadData())], components: applicationcommands.homeRows() });
 
         if (id === "cfg_roster_limit") {
             return interaction.showModal(buildModal("cfg_modal_roster_limit", "Roster Limit", "Maximum players per team", getRosterLimit(loadData(), interaction.guild.id)));

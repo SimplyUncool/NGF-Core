@@ -17,6 +17,10 @@ const backupPath = `${filePath}.bak`;
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const usePg = Boolean(DATABASE_URL);
 const STORE_FILES = { users: filePath, tickets: path.join(path.dirname(filePath), "tickets.json") };
+function storeFile(key) {
+    if (!/^[a-z0-9_-]+$/i.test(key)) throw new Error(`Invalid store key: ${key}`);
+    return STORE_FILES[key] ?? path.join(path.dirname(filePath), `${key}.json`);
+}
 const memoryStore = new Map();
 let pool = null;
 let writeChain = Promise.resolve();
@@ -60,7 +64,7 @@ async function flushDatabase() {
 // Raw JSON documents other than the main database (e.g. ticket config).
 function readStoreRaw(key) {
     if (usePg) return memoryStore.get(key) ?? null;
-    const file = STORE_FILES[key];
+    const file = storeFile(key);
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
 }
 
@@ -70,7 +74,7 @@ function writeStoreRaw(key, raw) {
         queueWrite(key, raw);
         return;
     }
-    const file = STORE_FILES[key];
+    const file = storeFile(key);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tempPath = `${file}.tmp-${process.pid}-${Date.now()}`;
     fs.writeFileSync(tempPath, raw, { mode: 0o600 });
