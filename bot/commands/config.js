@@ -18,11 +18,9 @@ const {
     EmbedBuilder
 } = require("discord.js");
 
-const { loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
+const { readStoreRaw, writeStoreRaw, loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
 const { createErrorEmbed, createSuccessEmbed } = require("./embeds.js");
 
-const dbPath = path.resolve(process.env.SUPER_LEAGUE_DB_PATH || path.join(__dirname, "..", "users.json"));
-const ticketConfigPath = path.join(path.dirname(dbPath), "tickets.json");
 
 function ownerOnly(interaction) {
     return Boolean(interaction.guild && interaction.guild.ownerId === interaction.user.id);
@@ -40,8 +38,9 @@ function ensureTicketConfig(config, guildId) {
 
 function loadTicketConfig() {
     try {
-        if (!fs.existsSync(ticketConfigPath)) return { guilds: {} };
-        const parsed = JSON.parse(fs.readFileSync(ticketConfigPath, "utf8"));
+        const raw = readStoreRaw("tickets");
+        if (!raw) return { guilds: {} };
+        const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return { guilds: {} };
         parsed.guilds ??= {};
         return parsed;
@@ -52,10 +51,7 @@ function loadTicketConfig() {
 }
 
 function saveTicketConfig(config) {
-    fs.mkdirSync(path.dirname(ticketConfigPath), { recursive: true });
-    const tempPath = `${ticketConfigPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(tempPath, JSON.stringify(config, null, 2), { mode: 0o600 });
-    fs.renameSync(tempPath, ticketConfigPath);
+    writeStoreRaw("tickets", JSON.stringify(config, null, 2));
 }
 
 function status(value) {
