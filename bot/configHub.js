@@ -61,7 +61,7 @@ async function handleInteraction(interaction) {
     if (!interaction.guild || !ownerOnly(interaction)) {
         return interaction.reply({ content: "Only the server owner can use the configuration panel.", ephemeral: true });
     }
-    if (interaction.customId === "hub_core") return legacyConfig.execute(interaction);
+    if (interaction.customId === "hub_core") return interaction.update({ embeds: [legacyConfig.mainEmbed(interaction.guild, legacyConfig.loadData())], components: legacyConfig.mainRows() });
     if (interaction.customId === "hub_security") return interaction.update({ embeds: [statusEmbed(interaction.guild)], components: [new ActionRowBuilder().addComponents(button("hub_lock_enable", "Enable Lockdown", ButtonStyle.Danger), button("hub_lock_disable", "Disable Lockdown", ButtonStyle.Success), button("hub_refresh", "Back", ButtonStyle.Secondary))] });
     if (interaction.customId === "hub_lock_enable" || interaction.customId === "hub_lock_disable") {
         const security = require("./security.js");

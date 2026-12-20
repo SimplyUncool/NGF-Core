@@ -530,4 +530,4 @@ async function handleInteraction(interaction) {
     }
 }
 
-module.exports = { command, handleInteraction };
+module.exports = { command, handleInteraction, mainEmbed, mainRows, loadData };
