@@ -77,7 +77,8 @@ function mainEmbed(guild, data) {
                 name: "Channels",
                 value: [
                     `Staff Logs: ${status(data.settings.logChannels[guild.id] && `<#${data.settings.logChannels[guild.id]}>`)}`,
-                    `Transactions: ${status(data.settings.transactionChannels[guild.id] && `<#${data.settings.transactionChannels[guild.id]}>`)}`
+                    `Transactions: ${status(data.settings.transactionChannels[guild.id] && `<#${data.settings.transactionChannels[guild.id]}>`)}`,
+                    `Honeypot: ${status(data.settings.honeypotChannels[guild.id] && `<#${data.settings.honeypotChannels[guild.id]}>`)}`
                 ].join("\n"),
                 inline: true
             },
@@ -174,7 +175,8 @@ function buildChannels() {
         components: [
             settingSelect("cfg_channel_setting", "Choose a channel setting", [
                 { label: "Staff Logs", value: "log", description: "Where staff command logs are sent" },
-                { label: "Transactions", value: "transaction", description: "Where completed transactions are sent" }
+                { label: "Transactions", value: "transaction", description: "Where completed transactions are sent" },
+                { label: "Honeypot", value: "honeypot", description: "Channel where anyone who messages is kicked" }
             ]),
             backRow()
         ]
@@ -184,7 +186,8 @@ function buildChannels() {
 function buildChannelSetting(setting) {
     const details = {
         log: ["Staff Logs", "Select the channel where staff command audit logs should be posted."],
-        transaction: ["Transactions", "Select the channel where completed transactions should be posted."]
+        transaction: ["Transactions", "Select the channel where completed transactions should be posted."],
+        honeypot: ["Honeypot", "Select a channel where any non-bot member who sends a message will be kicked immediately. Use a channel hidden from regular members if you intend it as a trap."]
     }[setting];
 
     if (!details) return buildChannels();
@@ -193,6 +196,7 @@ function buildChannelSetting(setting) {
         embeds: [pageEmbed(details[0], details[1])],
         components: [
             channelSelect(`cfg_channel_set:${setting}`, "Select channel"),
+            ...(setting === "honeypot" ? [new ActionRowBuilder().addComponents(button("cfg_honeypot_disable", "Disable Honeypot", ButtonStyle.Danger))] : []),
             new ActionRowBuilder().addComponents(button("cfg_channels", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
         ]
     };
@@ -385,6 +389,12 @@ async function handleInteraction(interaction) {
         if (id === "cfg_demand_limit") {
             return interaction.showModal(buildModal("cfg_modal_demand_limit", "Demand Limit", "Demands per member", getDemandLimit(loadData(), interaction.guild.id)));
         }
+        if (id === "cfg_honeypot_disable") {
+            const data = loadData();
+            delete data.settings.honeypotChannels[interaction.guild.id];
+            saveData(data);
+            return interaction.update({ embeds: [createSuccessEmbed(interaction.guild, "Honeypot Disabled", "No channel is currently configured as a honeypot.")], components: buildChannelSetting("honeypot").components });
+        }
         if (id === "cfg_demand_reset") {
             const data = loadData();
             const usage = data.settings.demandUsage[interaction.guild.id] ?? {};
@@ -440,6 +450,10 @@ async function handleInteraction(interaction) {
             if (setting === "transaction") {
                 data.settings.transactionChannels[interaction.guild.id] = channelId;
                 return savePanel(interaction, data, "Transactions Updated", `Completed transactions will now be posted in <#${channelId}>.`, buildChannelSetting("transaction"));
+            }
+            if (setting === "honeypot") {
+                data.settings.honeypotChannels[interaction.guild.id] = channelId;
+                return savePanel(interaction, data, "Honeypot Updated", `Members who send a message in <#${channelId}> will be kicked.`, buildChannelSetting("honeypot"));
             }
         }
 

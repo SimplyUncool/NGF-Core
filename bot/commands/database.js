@@ -32,6 +32,7 @@ function createEmptyDatabase() {
             assistantManagerRoles: {},
             playerManagerRoles: {},
             logChannels: {},
+            honeypotChannels: {},
             transactionChannels: {},
             owner_id: "",
             whitelists: {
@@ -114,6 +115,7 @@ function normalizeData(parsed) {
             assistantManagerRoles: rawSettings.assistantManagerRoles ?? {},
             playerManagerRoles: rawSettings.playerManagerRoles ?? {},
             logChannels: rawSettings.logChannels ?? {},
+            honeypotChannels: rawSettings.honeypotChannels ?? {},
             transactionChannels: rawSettings.transactionChannels ?? {},
             owner_id:
                 typeof rawSettings.owner_id === "string"
