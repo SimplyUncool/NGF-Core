@@ -1,4 +1,4 @@
-# Super League domain platform
+# NextGen Football domain platform
 
 The platform service fronts `api`, `status`, `docs`, `apply`, `admin`, `logs`, `cdn`, and `go` through one Node/Express process.
 
@@ -32,7 +32,7 @@ Only enable the private UI after setting `SL_ADMIN_USERNAME` and `SL_ADMIN_PASSW
 
 ## Audit ingestion
 
-`POST /api/v1/audit` requires `X-SL-Audit-Secret` and writes JSONL with restrictive file permissions. The bot security layer can send anti-nuke, anti-raid, moderation, and administrative events here without exposing the audit log publicly.
+`POST /api/v1/audit` requires `X-NGF-Audit-Secret` and writes JSONL with restrictive file permissions. The bot security layer can send anti-nuke, anti-raid, moderation, and administrative events here without exposing the audit log publicly.
 
 ## Health checks
 

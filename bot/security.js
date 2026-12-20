@@ -101,7 +101,7 @@ function persistManualLockdown(guild) {
 async function alertOwner(guild, message) {
     try {
         const owner = await guild.client.users.fetch(guild.ownerId);
-        await owner.send(`**Super League Security Alert — ${guild.name}**\n${message}`);
+        await owner.send(`**NextGen Football Security Alert — ${guild.name}**\n${message}`);
     } catch (error) {
         console.error("Security owner alert failed:", error);
     }

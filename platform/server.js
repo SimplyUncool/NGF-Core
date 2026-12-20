@@ -46,7 +46,7 @@ function safeEqual(a, b) {
   return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
 }
 function auth(req, res, next) {
-  if (process.env.SL_PRIVATE_UI_ENABLED !== "true") return res.status(503).send("Private Super League UI is disabled.");
+  if (process.env.SL_PRIVATE_UI_ENABLED !== "true") return res.status(503).send("Private NextGen Football UI is disabled.");
   const user = process.env.SL_ADMIN_USERNAME;
   const pass = process.env.SL_ADMIN_PASSWORD;
   if (!user || !pass) return res.status(503).send("Admin authentication is not configured.");
@@ -55,7 +55,7 @@ function auth(req, res, next) {
   let suppliedUser = "", suppliedPass = "";
   try { const decoded = Buffer.from(encoded, "base64").toString("utf8"); const i = decoded.indexOf(":"); if (i >= 0) { suppliedUser = decoded.slice(0, i); suppliedPass = decoded.slice(i + 1); } } catch {}
   if (!safeEqual(suppliedUser, user) || !safeEqual(suppliedPass, pass)) {
-    res.setHeader("WWW-Authenticate", 'Basic realm="Super League Admin", charset="UTF-8"');
+    res.setHeader("WWW-Authenticate", 'Basic realm="NextGen Football Admin", charset="UTF-8"');
     return res.status(401).send("Authentication required.");
   }
   next();
@@ -120,7 +120,7 @@ app.get("/SLBANNER.png", (_req, res) => res.sendFile(BANNER));
 app.get("/theme.css", (_req, res) => res.sendFile(path.join(ROOT, "theme.css")));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "superleague-platform", uptime: Math.floor((Date.now() - startedAt) / 1000) }));
-app.get("/api/v1", (_req, res) => res.json({ name: "Super League API", version: "v1", status: "live", endpoints: ["/api/v1/teams", "/api/v1/players", "/api/v1/matches", "/api/v1/standings", "/api/v1/roblox/:id", "/api/v1/discord/:id", "/api/v1/health"] }));
+app.get("/api/v1", (_req, res) => res.json({ name: "NextGen Football API", version: "v1", status: "live", endpoints: ["/api/v1/teams", "/api/v1/players", "/api/v1/matches", "/api/v1/standings", "/api/v1/roblox/:id", "/api/v1/discord/:id", "/api/v1/health"] }));
 app.get("/api/v1/health", (_req, res) => res.json({ ok: true, version: "v1", dataSource: fs.existsSync(dbPath) ? "bot-database" : "configured-files" }));
 app.get("/api/v1/teams", async (_req, res) => { try { res.json({ data: await buildTeams(), meta: { source: "discord+bot-database", wired: true } }); } catch (error) { console.error(error); res.status(503).json({ error: "data_unavailable" }); } });
 app.get("/api/v1/players", async (_req, res) => { try { const teams = await buildTeams(); const players = teams.flatMap(t => t.roster.map(p => ({ ...p, teamId: t.id, teamName: t.name, role: p.id === t.managerId ? "manager" : "player" }))); res.json({ data: players, meta: { source: "discord+bot-database", wired: true } }); } catch { res.json({ data: externalData("players"), meta: { source: "configured-file", wired: false } }); } });
@@ -177,4 +177,4 @@ app.use(express.static(ROOT, { extensions: ["html"] }));
 app.use((req, res) => res.status(404).sendFile(path.join(ROOT, "404.html")));
 app.use((error, _req, res, _next) => { console.error(error); res.status(500).json({ error: "internal_error" }); });
 
-app.listen(PORT, "0.0.0.0", () => console.log(`Super League platform listening on ${PORT}`));
+app.listen(PORT, "0.0.0.0", () => console.log(`NextGen Football platform listening on ${PORT}`));

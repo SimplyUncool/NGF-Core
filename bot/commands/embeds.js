@@ -21,7 +21,7 @@ function createStatusEmbed(options) {
             .setFooter({ text: options.guild.name, iconURL: icon });
     }
     else {
-        embed.setFooter({ text: "SLBot" });
+        embed.setFooter({ text: "NGFCore" });
     }
     return embed;
 }
