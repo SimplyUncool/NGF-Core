@@ -5,6 +5,10 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { Pool } = require("pg");
+
+const connectionString = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || process.env.POSTGRES_URL;
+const neonPool = connectionString ? new Pool({ connectionString, ssl: { rejectUnauthorized: false }, max: 3, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 }) : null;
 
 const app = express();
 const PORT = Number(process.env.PORT || 3100);
@@ -35,7 +39,7 @@ function writeJson(file, value) {
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
-function loadDb() { return readJson(dbPath, { teams: {}, settings: { robloxLinks: {}, applications: {}, activeApplications: {}, applicationReviews: {} } }); }
+async function loadDb() { if (neonPool) { const result = await neonPool.query("SELECT content FROM ngf_bot_state_files WHERE name = $1", ["users.json"]); if (result.rows[0]) return JSON.parse(result.rows[0].content); return { teams: {}, settings: { robloxLinks: {}, applications: {}, activeApplications: {}, applicationReviews: {} } }; } return readJson(dbPath, { teams: {}, settings: { robloxLinks: {}, applications: {}, activeApplications: {}, applicationReviews: {} } }); }
 function externalData(name) {
   const configured = process.env[`SL_${name.toUpperCase()}_FILE`];
   return readJson(configured || path.join(DATA, `${name}.json`), []);
@@ -97,7 +101,7 @@ function findRobloxLinks(db, discordId) {
   return result;
 }
 async function buildTeams() {
-  const db = loadDb();
+  const db = await loadDb();
   const guild = await discordGuildData().catch(() => null);
   const roles = guild?.roles || [];
   const members = guild?.members || [];
@@ -121,13 +125,13 @@ app.get("/theme.css", (_req, res) => res.sendFile(path.join(ROOT, "theme.css")))
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "superleague-platform", uptime: Math.floor((Date.now() - startedAt) / 1000) }));
 app.get("/api/v1", (_req, res) => res.json({ name: "NextGen Football API", version: "v1", status: "live", endpoints: ["/api/v1/teams", "/api/v1/players", "/api/v1/matches", "/api/v1/standings", "/api/v1/roblox/:id", "/api/v1/discord/:id", "/api/v1/health"] }));
-app.get("/api/v1/health", (_req, res) => res.json({ ok: true, version: "v1", dataSource: fs.existsSync(dbPath) ? "bot-database" : "configured-files" }));
+app.get("/api/v1/health", (_req, res) => res.json({ ok: true, version: "v1", dataSource: neonPool ? "neon-postgresql" : (fs.existsSync(dbPath) ? "local-file" : "configured-files") }));
 app.get("/api/v1/teams", async (_req, res) => { try { res.json({ data: await buildTeams(), meta: { source: "discord+bot-database", wired: true } }); } catch (error) { console.error(error); res.status(503).json({ error: "data_unavailable" }); } });
 app.get("/api/v1/players", async (_req, res) => { try { const teams = await buildTeams(); const players = teams.flatMap(t => t.roster.map(p => ({ ...p, teamId: t.id, teamName: t.name, role: p.id === t.managerId ? "manager" : "player" }))); res.json({ data: players, meta: { source: "discord+bot-database", wired: true } }); } catch { res.json({ data: externalData("players"), meta: { source: "configured-file", wired: false } }); } });
 app.get("/api/v1/matches", (_req, res) => res.json({ data: externalData("matches"), meta: { source: "configured-file", wired: process.env.SL_MATCHES_FILE ? true : false } }));
 app.get("/api/v1/standings", (_req, res) => res.json({ data: externalData("standings"), meta: { source: "configured-file", wired: process.env.SL_STANDINGS_FILE ? true : false } }));
-app.get("/api/v1/roblox/:id", (req, res) => { const links = findRobloxLinks(loadDb(), req.params.id); if (!links.length) return res.status(404).json({ error: "not_found" }); res.json({ data: links }); });
-app.get("/api/v1/discord/:id", async (req, res) => { try { const guild = await discordGuildData(); const member = guild?.members.find(m => m.user.id === req.params.id); const links = findRobloxLinks(loadDb(), req.params.id); if (!member && !links.length) return res.status(404).json({ error: "not_found" }); res.json({ data: { discord: member ? { id: member.user.id, username: member.user.username, globalName: member.user.global_name || null } : null, roblox: links } }); } catch { res.status(503).json({ error: "discord_unavailable" }); } });
+app.get("/api/v1/roblox/:id", async (req, res) => { try { const links = findRobloxLinks(await loadDb(), req.params.id); if (!links.length) return res.status(404).json({ error: "not_found" }); res.json({ data: links }); } catch { res.status(503).json({ error: "database_unavailable" }); } });
+app.get("/api/v1/discord/:id", async (req, res) => { try { const guild = await discordGuildData(); const member = guild?.members.find(m => m.user.id === req.params.id); const links = findRobloxLinks(await loadDb(), req.params.id); if (!member && !links.length) return res.status(404).json({ error: "not_found" }); res.json({ data: { discord: member ? { id: member.user.id, username: member.user.username, globalName: member.user.global_name || null } : null, roblox: links } }); } catch { res.status(503).json({ error: "discord_unavailable" }); } });
 
 const rate = new Map();
 function limited(ip) { const now = Date.now(); const row = rate.get(ip) || { at: now, count: 0 }; if (now - row.at > 60_000) { row.at = now; row.count = 0; } row.count++; rate.set(ip, row); return row.count > 5; }
@@ -148,7 +152,7 @@ app.post("/api/v1/applications", async (req, res) => {
   res.status(201).json({ ok: true, id: submission.id });
 });
 
-app.get("/api/v1/admin/summary", auth, async (_req, res) => { const db = loadDb(); const teams = Object.keys(db.teams || {}).length; const applications = Object.keys(db.settings?.applications || {}).length + readJson(applicationsPath, []).length; const audit = readJsonLines(auditPath, 100).length; res.json({ teams, applications, auditEvents: audit, matches: externalData("matches").length }); });
+app.get("/api/v1/admin/summary", auth, async (_req, res) => { const db = await loadDb(); const teams = Object.keys(db.teams || {}).length; const applications = Object.keys(db.settings?.applications || {}).length + readJson(applicationsPath, []).length; const audit = readJsonLines(auditPath, 100).length; res.json({ teams, applications, auditEvents: audit, matches: externalData("matches").length }); });
 function readJsonLines(file, limit) { try { const lines = fs.readFileSync(file, "utf8").trim().split("\n").filter(Boolean).slice(-limit); return lines.map(line => JSON.parse(line)).reverse(); } catch { return []; } }
 app.get("/api/v1/admin/logs", auth, (_req, res) => res.json({ data: readJsonLines(auditPath, 250) }));
 app.post("/api/v1/audit", (req, res) => { const secret = process.env.SL_AUDIT_INGEST_SECRET; if (!secret || !safeEqual(String(req.headers["x-sl-audit-secret"] || ""), secret)) return res.status(401).json({ error: "unauthorized" }); const event = req.body && typeof req.body === "object" ? req.body : {}; appendAudit({ event: String(event.event || "security.event").slice(0, 100), guildId: String(event.guildId || "").slice(0, 32) || null, executorId: String(event.executorId || "").slice(0, 32) || null, details: event.details && typeof event.details === "object" ? event.details : {} }); res.status(204).end(); });
