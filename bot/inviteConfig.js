@@ -55,7 +55,8 @@ function buildChannels() {
                     .addOptions([
                         { label: "Staff Logs", value: "log", description: "Where staff command logs are sent" },
                         { label: "Transactions", value: "transaction", description: "Where completed transactions are sent" },
-                        { label: "Invite Logs", value: "invite", description: "Where member invite tracking logs are sent" }
+                        { label: "Invite Logs", value: "invite", description: "Where member invite tracking logs are sent" },
+                        { label: "Honeypot", value: "honeypot", description: "Channel where members who message are kicked" }
                     ])
             ),
             new ActionRowBuilder().addComponents(button("cfg_home", "Back", ButtonStyle.Secondary))
@@ -98,6 +99,8 @@ async function handleInteraction(interaction) {
 
     if (interaction.isStringSelectMenu() && interaction.customId === "cfg_channel_setting") {
         const setting = interaction.values[0];
+        if (setting === "honeypot") return false;
+
         if (setting === "invite" && interaction.guild.ownerId !== interaction.user.id) {
             await interaction.reply({ embeds: [createErrorEmbed("Only the server owner can configure invite logs.", interaction.guild)], ephemeral: true });
             return true;
