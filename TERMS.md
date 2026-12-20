@@ -1,14 +1,14 @@
-# Terms of Service — NextGen Football Bot
+# Terms of Service — Super League Bot
 
 **Last updated:** September 1, 2026
 
-These Terms of Service ("Terms") govern the use of NextGen Football Bot ("the Bot"), a Discord application developed for NextGen Football.
+These Terms of Service ("Terms") govern the use of Super League Bot ("the Bot"), a Discord application developed for Super League.
 
 By adding, using, or interacting with the Bot, you agree to these Terms.
 
 ## 1. Acceptable Use
 
-NextGen Football Bot may only be used in accordance with:
+Super League Bot may only be used in accordance with:
 
 * These Terms
 * Discord's Terms of Service
@@ -32,7 +32,7 @@ A server administrator may remove the Bot from their server at any time.
 
 ## 3. Bot Functionality
 
-NextGen Football Bot provides functionality for the administration and operation of NextGen Football.
+Super League Bot provides functionality for the administration and operation of Super League.
 
 Its features may include:
 
@@ -89,7 +89,7 @@ Delivery of these messages is not guaranteed because Discord users may have disa
 
 ## 8. Suspension and Termination
 
-Access to the Bot may be restricted or terminated when necessary to protect the Bot, its infrastructure, its users, or the integrity of NextGen Football.
+Access to the Bot may be restricted or terminated when necessary to protect the Bot, its infrastructure, its users, or the integrity of Super League.
 
 Server administrators may remove the Bot from their server at any time.
 
@@ -107,7 +107,7 @@ The Bot is provided without warranties of any kind, express or implied.
 
 ## 11. Changes to These Terms
 
-These Terms may be updated as NextGen Football Bot develops.
+These Terms may be updated as Super League Bot develops.
 
 The latest version will be made available through the Bot's official information or documentation.
 
@@ -115,8 +115,8 @@ Continued use of the Bot after changes are published constitutes acceptance of t
 
 ## 12. Contact
 
-Questions regarding these Terms should be directed to the NextGen Football Bot developer through the official NextGen Football support or administrative channels.
+Questions regarding these Terms should be directed to the Super League Bot developer through the official Super League support or administrative channels.
 
 ---
 
-By using NextGen Football Bot, you agree to these Terms of Service.
+By using Super League Bot, you agree to these Terms of Service.

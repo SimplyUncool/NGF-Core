@@ -18,10 +18,11 @@ const {
     EmbedBuilder
 } = require("discord.js");
 
-const { readStoreRaw, writeStoreRaw, loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
+const { loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
 const { createErrorEmbed, createSuccessEmbed } = require("./embeds.js");
-const applicationcommands = require("./applicationcommands.js");
 
+const dbPath = path.resolve(process.env.SUPER_LEAGUE_DB_PATH || path.join(__dirname, "..", "users.json"));
+const ticketConfigPath = path.join(path.dirname(dbPath), "tickets.json");
 
 function ownerOnly(interaction) {
     return Boolean(interaction.guild && interaction.guild.ownerId === interaction.user.id);
@@ -39,9 +40,8 @@ function ensureTicketConfig(config, guildId) {
 
 function loadTicketConfig() {
     try {
-        const raw = readStoreRaw("tickets");
-        if (!raw) return { guilds: {} };
-        const parsed = JSON.parse(raw);
+        if (!fs.existsSync(ticketConfigPath)) return { guilds: {} };
+        const parsed = JSON.parse(fs.readFileSync(ticketConfigPath, "utf8"));
         if (!parsed || typeof parsed !== "object") return { guilds: {} };
         parsed.guilds ??= {};
         return parsed;
@@ -52,7 +52,10 @@ function loadTicketConfig() {
 }
 
 function saveTicketConfig(config) {
-    writeStoreRaw("tickets", JSON.stringify(config, null, 2));
+    fs.mkdirSync(path.dirname(ticketConfigPath), { recursive: true });
+    const tempPath = `${ticketConfigPath}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tempPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+    fs.renameSync(tempPath, ticketConfigPath);
 }
 
 function status(value) {
@@ -67,7 +70,7 @@ function mainEmbed(guild, data) {
     return new EmbedBuilder()
         .setColor(0x5865f2)
         .setAuthor({ name: guild.name, iconURL: guild.iconURL({ size: 128 }) ?? undefined })
-        .setTitle("NextGen Football Configuration")
+        .setTitle("Super League Configuration")
         .setDescription("Configure the league from the menus below.\n\n**Server owner only.** Changes are saved immediately.")
         .addFields(
             {
@@ -102,14 +105,9 @@ function mainEmbed(guild, data) {
                 name: "Access",
                 value: "Echo and League Administration access lists",
                 inline: true
-            },
-            {
-                name: "Applications",
-                value: "Application types, questions, review and panel",
-                inline: true
             }
         )
-        .setFooter({ text: "NextGen Football • Server Owner Configuration" });
+        .setFooter({ text: "Super League • Server Owner Configuration" });
 }
 
 function button(id, label, style = ButtonStyle.Primary) {
@@ -125,7 +123,7 @@ function mainRows() {
             button("cfg_tickets", "Tickets"),
             button("cfg_access", "Access")
         ),
-        new ActionRowBuilder().addComponents(button("cfg_applications", "Applications"), button("cfg_refresh", "Refresh", ButtonStyle.Secondary))
+        new ActionRowBuilder().addComponents(button("cfg_refresh", "Refresh", ButtonStyle.Secondary))
     ];
 }
 
@@ -352,7 +350,7 @@ function savePanel(interaction, data, title, description, page) {
 const command = {
     data: new SlashCommandBuilder()
         .setName("config")
-        .setDescription("Open the NextGen Football server configuration panel."),
+        .setDescription("Open the Super League server configuration panel."),
 
     async execute(interaction) {
         if (!interaction.guild) return interaction.reply({ embeds: [createErrorEmbed("This command can only be used inside a server.")], ephemeral: true });
@@ -380,7 +378,6 @@ async function handleInteraction(interaction) {
         if (id === "cfg_limits") return interaction.update(buildLimits());
         if (id === "cfg_tickets") return interaction.update(buildTickets());
         if (id === "cfg_access") return interaction.update(buildAccess());
-        if (id === "cfg_applications") return interaction.update({ embeds: [applicationcommands.home(interaction.guild, loadData())], components: applicationcommands.homeRows() });
 
         if (id === "cfg_roster_limit") {
             return interaction.showModal(buildModal("cfg_modal_roster_limit", "Roster Limit", "Maximum players per team", getRosterLimit(loadData(), interaction.guild.id)));

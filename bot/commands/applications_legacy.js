@@ -115,7 +115,7 @@ function makeQuestionEmbed(application, questionIndex) {
             name: `Question ${questionIndex + 1}/${application.questions.length}`,
             value: application.questions[questionIndex]
         })
-        .setFooter({ text: "NextGen Football Bot" });
+        .setFooter({ text: "Super League Bot" });
 }
 
 function reviewButtonId(action, reviewId) {
