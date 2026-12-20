@@ -21,6 +21,10 @@ const threadlock = require("./commands/threadlock.js");
 const teamstaff = require("./commands/teamstaff.js");
 const teamswap = require("./commands/teamswap.js");
 const config = require("./commands/config.js");
+const afk = require("./commands/afk.js");
+const { lockCommand, unlockCommand } = require("./commands/lock.js");
+const purge = require("./commands/purge.js");
+const security = require("./commands/security.js");
 const { createErrorEmbed } = require("./commands/embeds.js");
 const { loadData, initDatabase, flushDatabase } = require("./commands/database.js");
 const { isGuildAllowed } = require("./allowedGuilds.js");
@@ -44,7 +48,7 @@ function makePublicInteraction(interaction) {
 }
 
 const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
     partials: [Partials.Channel]
 });
 
@@ -53,7 +57,8 @@ const commandList = [
     offer.command, release.command, teamswap.command, roster.command, teamcreate.command,
     teamdisband.command, teamlist.command, overroster.command, managerswap.command,
     teamstaff.fofillCommand, teamstaff.promoteCommand, teamstaff.demoteCommand, demand.command,
-    applicationcommands.command, moderation.command, threadlock.command, config.command
+    moderation.command, threadlock.command, config.command,
+    afk.command, lockCommand, unlockCommand, purge.command, security.command
 ];
 for (const command of commandList) commands.set(command.data.name, command);
 
@@ -98,6 +103,11 @@ client.on("interactionCreate", async interaction => {
             catch (error) { if (!isUnknownInteraction(error)) console.error("Config interaction error:", error); await safeInteractionError(interaction, "Something went wrong while updating the configuration."); }
             return;
         }
+        if (interaction.customId?.startsWith("sec_pw:") && interaction.isModalSubmit()) {
+            try { await security.handleModal(interaction); }
+            catch (error) { if (!isUnknownInteraction(error)) console.error("Security modal error:", error); }
+            return;
+        }
         if (interaction.customId?.startsWith("appcfg_")) {
             try { await applicationcommands.handleInteraction(interaction); }
             catch (error) { if (!isUnknownInteraction(error)) console.error("Application config interaction error:", error); await safeInteractionError(interaction, "Something went wrong while updating applications."); }
@@ -129,7 +139,19 @@ client.on("interactionCreate", async interaction => {
     }
 });
 
-client.on("messageCreate", async message => { try { await applications.handleApplicationDM(message); } catch (error) { console.error("Application DM error:", error); } });
+client.on("messageCreate", async message => {
+    if (message.guildId) {
+        if (!isGuildAllowed(message.guildId)) return;
+        try { await afk.handleMessage(message); } catch (error) { console.error("AFK error:", error); }
+        return;
+    }
+    try { await applications.handleApplicationDM(message); } catch (error) { console.error("Application DM error:", error); }
+});
+
+client.on("guildMemberAdd", async member => {
+    if (!isGuildAllowed(member.guild.id)) return;
+    try { await security.handleMemberAdd(member); } catch (error) { console.error("Member join security error:", error); }
+});
 
 client.on("guildMemberUpdate", async (_oldMember, newMember) => {
     const database = loadData();
