@@ -26,7 +26,8 @@ const managedNames = new Set([
     "levels.json",
     "invites.json",
     "tickets.json",
-    "security.json"
+    "security.json",
+    ".roblox-oauth-pending.json"
 ]);
 const store = new Map();
 const temporaryContents = new Map();
