@@ -39,8 +39,7 @@ function previousState(channel, everyoneId) {
 
 function checkContext(interaction) {
     if (!interaction.guild || !interaction.channel) return "This command can only be used in a server channel.";
-    if (interaction.channel.isThread?.()) return "Use this in the parent channel, not inside a thread.";
-    if (!interaction.channel.permissionOverwrites) return "This channel type cannot be locked.";
+    if (!interaction.channel.isThread?.() && !interaction.channel.permissionOverwrites) return "This channel type cannot be locked.";
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) return "You need the Manage Channels permission.";
     const me = interaction.guild.members.me;
     if (!me || !interaction.channel.permissionsFor(me)?.has(PermissionFlagsBits.ManageChannels)) return "I need the Manage Channels permission in this channel.";
@@ -50,7 +49,7 @@ function checkContext(interaction) {
 const lockCommand = {
     data: new SlashCommandBuilder()
         .setName("lock")
-        .setDescription("Stop @everyone from sending anything or creating threads in this channel.")
+        .setDescription("Lock a channel or thread: no @everyone messages, no new threads.")
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
 
     async execute(interaction) {
@@ -60,6 +59,16 @@ const lockCommand = {
         const channel = interaction.channel;
         const everyone = interaction.guild.roles.everyone;
         const locks = loadLocks();
+        if (channel.isThread?.()) {
+            if (channel.locked) return interaction.reply({ content: "This thread is already locked.", ephemeral: true });
+            try {
+                await channel.setLocked(true, `Thread locked by ${interaction.user.tag}`);
+                return interaction.reply({ embeds: [new EmbedBuilder().setColor(0xed4245).setTitle("Thread Locked").setDescription("Only moderators can send messages in this thread now.")] });
+            } catch (error) {
+                console.error("Lock error:", error);
+                return interaction.reply({ content: "I could not lock this thread. Check that I have Manage Threads.", ephemeral: true });
+            }
+        }
         if (locks[channel.id]) {
             return interaction.reply({ content: "This channel is already locked. Use /unlock to open it again.", ephemeral: true });
         }
@@ -108,6 +117,16 @@ const unlockCommand = {
         const channel = interaction.channel;
         const everyone = interaction.guild.roles.everyone;
         const locks = loadLocks();
+        if (channel.isThread?.()) {
+            if (!channel.locked) return interaction.reply({ content: "This thread is not locked.", ephemeral: true });
+            try {
+                await channel.setLocked(false, `Thread unlocked by ${interaction.user.tag}`);
+                return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x57f287).setTitle("Thread Unlocked").setDescription("This thread is open again.")] });
+            } catch (error) {
+                console.error("Unlock error:", error);
+                return interaction.reply({ content: "I could not unlock this thread. Check that I have Manage Threads.", ephemeral: true });
+            }
+        }
         const record = locks[channel.id];
         if (!record) return interaction.reply({ content: "This channel was not locked with /lock.", ephemeral: true });
 

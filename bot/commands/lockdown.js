@@ -19,7 +19,7 @@ function statusEmbed(guild) {
     const status = getSecurityStatus(guild);
     return new EmbedBuilder()
         .setColor(status.lockdown || status.raidMode ? 0xed4245 : 0x57f287)
-        .setTitle("Super League Security")
+        .setTitle("NextGen Football Security")
         .setDescription([
             `Emergency lockdown: **${status.lockdown ? "ACTIVE" : "inactive"}**`,
             `Raid mode: **${status.raidMode ? "ACTIVE" : "inactive"}**`,

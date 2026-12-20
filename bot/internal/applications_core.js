@@ -65,7 +65,7 @@ function removeQuestionModal(fid) { return new ModalBuilder().setCustomId(`appcf
 function settings() { return { embeds: [new EmbedBuilder().setColor(COLORS.main).setTitle("Application Settings").setDescription("Choose the review channel, application admin role, or default panel channel." )], components: [new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId("appcfg_review").setPlaceholder("Review channel").setChannelTypes([ChannelType.GuildText])), new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId("appcfg_admin").setPlaceholder("Application admin role")), new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId("appcfg_panel").setPlaceholder("Default panel channel")), back()] }; }
 
 const command = {
-  data: new SlashCommandBuilder().setName("applications").setDescription("Manage and use Super League applications.")
+  data: new SlashCommandBuilder().setName("applications").setDescription("Manage and use NextGen Football applications.")
     .addSubcommand(s => s.setName("panel").setDescription("Publish the public application panel.").addChannelOption(o => o.setName("channel").setDescription("Channel").addChannelTypes(ChannelType.GuildText)))
     .addSubcommand(s => s.setName("list").setDescription("List application forms."))
     .addSubcommand(s => s.setName("create").setDescription("Create an application form.").addStringOption(o => o.setName("name").setDescription("Form name").setRequired(true)).addRoleOption(o => o.setName("role").setDescription("Role given on acceptance").setRequired(true)))
@@ -120,7 +120,7 @@ async function showQuestion(i, s, update) {
   else if (q.type === "role") rows.push(new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId("application_role").setPlaceholder("Select a role").setMinValues(q.required ? 1 : 0).setMaxValues(Math.min(25, Math.max(1, q.roleCount || 1)))));
   else if (q.type === "yesno") rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("application_yes:yes").setLabel("Yes").setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId("application_yes:no").setLabel("No").setStyle(ButtonStyle.Danger)));
   else rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("application_answer").setLabel(q.type === "paragraph" ? "Answer" : "Enter Answer").setStyle(ButtonStyle.Primary)));
-  if (!q.required) rows.push(skipRow()); rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("application_cancel").setLabel("Cancel").setStyle(ButtonStyle.Danger));
+  if (!q.required) rows.push(skipRow()); rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("application_cancel").setLabel("Cancel").setStyle(ButtonStyle.Danger)));
   const payload = { embeds: [embed], components: rows, ephemeral: true }; return update ? i.update(payload) : i.reply(payload);
 }
 async function saveAnswer(i, answer) {

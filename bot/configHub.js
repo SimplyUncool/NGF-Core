@@ -24,7 +24,7 @@ function home(guild) {
         embeds: [new EmbedBuilder()
             .setColor(0x5865f2)
             .setAuthor({ name: guild.name, iconURL: guild.iconURL({ size: 128 }) ?? undefined })
-            .setTitle("Super League Configuration")
+            .setTitle("NextGen Football Configuration")
             .setDescription("Everything is managed from this panel. Choose a section below; changes are saved immediately.")
             .addFields(
                 { name: "League", value: "Channels, staff roles, limits, tickets and access lists.", inline: true },
@@ -32,7 +32,7 @@ function home(guild) {
                 { name: "Levels", value: "XP, cooldowns, announcements, ignored channels and level roles.", inline: true },
                 { name: "Security", value: "Emergency lockdown and current anti-nuke/anti-raid status.", inline: true }
             )
-            .setFooter({ text: "Super League • Server Owner Configuration" })],
+            .setFooter({ text: "NextGen Football • Server Owner Configuration" })],
         components: [
             new ActionRowBuilder().addComponents(
                 button("hub_core", "League Settings"),
@@ -48,7 +48,7 @@ function home(guild) {
 const command = {
     data: new SlashCommandBuilder()
         .setName("config")
-        .setDescription("Open the unified Super League configuration panel."),
+        .setDescription("Open the unified NextGen Football configuration panel."),
 
     async execute(interaction) {
         if (!interaction.guild) return interaction.reply({ content: "This command can only be used inside a server.", ephemeral: true });

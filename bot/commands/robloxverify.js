@@ -230,7 +230,7 @@ function logVerificationIp(request) {
 }
 
 function page(title, body) {
-    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Super League Verification</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb}.card{max-width:520px;padding:32px;border-radius:18px;background:#1f2937;text-align:center;box-shadow:0 12px 40px #0006}h1{margin-top:0}p{color:#d1d5db}</style></head><body><div class="card"><h1>${escapeHtml(title)}</h1>${body}</div></body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>NextGen Football Verification</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#111827;color:#f9fafb}.card{max-width:520px;padding:32px;border-radius:18px;background:#1f2937;text-align:center;box-shadow:0 12px 40px #0006}h1{margin-top:0}p{color:#d1d5db}</style></head><body><div class="card"><h1>${escapeHtml(title)}</h1>${body}</div></body></html>`;
 }
 
 function successPage(username, discordTag) {
@@ -359,7 +359,7 @@ function startWebServer(client) {
 }
 
 function verificationEmbed() {
-    return new EmbedBuilder().setTitle("Roblox Verification").setDescription("Link your Roblox account to your Discord account using Roblox's official OAuth authorization flow.\n\nYou will be redirected to Roblox to sign in and approve the connection. **Never enter your Roblox password, cookie, or 2FA code into Discord or our bot.**").setColor(0x5865f2).setFooter({ text: "Super League • Roblox Verification" });
+    return new EmbedBuilder().setTitle("Roblox Verification").setDescription("Link your Roblox account to your Discord account using Roblox's official OAuth authorization flow.\n\nYou will be redirected to Roblox to sign in and approve the connection. **Never enter your Roblox password, cookie, or 2FA code into Discord or our bot.**").setColor(0x5865f2).setFooter({ text: "NextGen Football • Roblox Verification" });
 }
 
 function oauthLinkButton(discordId) {

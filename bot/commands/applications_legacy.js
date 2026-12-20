@@ -115,7 +115,7 @@ function makeQuestionEmbed(application, questionIndex) {
             name: `Question ${questionIndex + 1}/${application.questions.length}`,
             value: application.questions[questionIndex]
         })
-        .setFooter({ text: "Super League Bot" });
+        .setFooter({ text: "NextGen Football Bot" });
 }
 
 function reviewButtonId(action, reviewId) {
@@ -290,7 +290,7 @@ const command = {
             saveData(data);
 
             return interaction.reply({
-                embeds: [createSuccessEmbed(interaction.guild, "Application Created", `Created **${name}**.\n\nAccepted applicants will receive ${role}.\n\nUse `/applications question add` to add questions.`)],
+                embeds: [createSuccessEmbed(interaction.guild, "Application Created", `Created **${name}**.\n\nAccepted applicants will receive ${role}.\n\nUse \`/applications question add\` to add questions.`)],
                 ephemeral: true
             });
         }
