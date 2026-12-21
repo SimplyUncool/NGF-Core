@@ -183,6 +183,11 @@ async function resolveBotAuthorizer(guild, botId) {
 
 async function kickBotImmediately(member, client) {
     if (!member?.user?.bot || member.id === client.user.id) return false;
+    const authorizerId = await resolveBotAuthorizer(member.guild, member.id);
+    if (authorizerId === member.guild.ownerId) {
+        await logSecurity(member.guild, `Allowed bot **${member.user.tag || member.user.username || member.id}** (${member.id}) added by the server owner.`);
+        return false;
+    }
     let removed = false;
     try {
         if (member.kickable) {
@@ -192,19 +197,15 @@ async function kickBotImmediately(member, client) {
     } catch (error) {
         console.error(`Failed to kick added bot ${member.id}:`, error);
     }
-    void (async () => {
-        const authorizerId = await resolveBotAuthorizer(member.guild, member.id);
-        const botName = member.user.tag || member.user.username || member.id;
-        const instruction = `Please ask the server owner to add **${botName}** instead of acting yourself.`;
-        if (authorizerId && authorizerId !== client.user.id) {
-            const authorizer = await client.users.fetch(authorizerId).catch(() => null);
-            if (authorizer) await authorizer.send(instruction).catch(error => console.error("Bot-add DM failed:", error));
-        }
-        await logSecurity(member.guild, `${removed ? "Rejected" : "Could not remove"} bot **${botName}** (${member.id}) added by ${authorizerId ? `<@${authorizerId}>` : "unknown user"}.`, true);
-    })().catch(error => console.error("Bot-add follow-up failed:", error));
+    const botName = member.user.tag || member.user.username || member.id;
+    const instruction = `Please ask the server owner to add **${botName}** instead of acting yourself.`;
+    if (authorizerId && authorizerId !== client.user.id) {
+        const authorizer = await client.users.fetch(authorizerId).catch(() => null);
+        if (authorizer) await authorizer.send(instruction).catch(error => console.error("Bot-add DM failed:", error));
+    }
+    await logSecurity(member.guild, `${removed ? "Rejected" : "Could not remove"} bot **${botName}** (${member.id}) added by ${authorizerId ? `<@${authorizerId}>` : "unknown user"}.`, true);
     return removed;
 }
-
 async function restoreDeletedChannel(guild, snapshot) {
     if (!snapshot || guild.channels.cache.has(snapshot.id)) return null;
     try {
