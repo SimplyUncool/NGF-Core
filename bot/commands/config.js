@@ -125,12 +125,12 @@ function mainRows() {
             button("cfg_tickets", "Tickets"),
             button("cfg_access", "Access")
         ),
-        new ActionRowBuilder().addComponents(button("cfg_refresh", "Refresh", ButtonStyle.Secondary))
+        new ActionRowBuilder().addComponents(button("cfg_refresh", "Refresh", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
     ];
 }
 
 function backRow() {
-    return new ActionRowBuilder().addComponents(button("cfg_home", "Back", ButtonStyle.Secondary));
+    return new ActionRowBuilder().addComponents(button("cfg_home", "Back", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary));
 }
 
 function pageEmbed(title, description) {
@@ -198,7 +198,7 @@ function buildChannelSetting(setting) {
         components: [
             channelSelect(`cfg_channel_set:${setting}`, "Select channel"),
             ...(setting === "honeypot" ? [new ActionRowBuilder().addComponents(button("cfg_honeypot_disable", "Disable Honeypot", ButtonStyle.Danger))] : []),
-            new ActionRowBuilder().addComponents(button("cfg_channels", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button("cfg_channels", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }
@@ -231,7 +231,7 @@ function buildRoleSetting(setting) {
         embeds: [pageEmbed(names[setting][0], names[setting][1])],
         components: [
             roleSelect(`cfg_role_set:${setting}`, "Select role"),
-            new ActionRowBuilder().addComponents(button("cfg_roles", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button("cfg_roles", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }
@@ -276,7 +276,7 @@ function buildTicketSetting(setting) {
         embeds: [pageEmbed(details[0], details[1])],
         components: [
             channelSelect(`cfg_ticket_set:${setting}`, "Select channel", type),
-            new ActionRowBuilder().addComponents(button("cfg_tickets", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button("cfg_tickets", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }
@@ -305,7 +305,7 @@ function buildAccessScope(userId) {
                 { label: "Echo", value: "echo", description: "Allow this member to use /echo" },
                 { label: "League Administration", value: "league_admin", description: "Allow restricted league administration commands" }
             ]),
-            new ActionRowBuilder().addComponents(button("cfg_access", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button("cfg_access", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }
@@ -319,7 +319,7 @@ function buildAccessActions(userId, scope) {
                 button(`cfg_access_apply:add:${scope}:${userId}`, "Grant Access", ButtonStyle.Success),
                 button(`cfg_access_apply:remove:${scope}:${userId}`, "Remove Access", ButtonStyle.Danger)
             ),
-            new ActionRowBuilder().addComponents(button(`cfg_access_scope_back:${userId}`, "Back", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button(`cfg_access_scope_back:${userId}`, "Back", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }

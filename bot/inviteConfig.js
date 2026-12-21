@@ -59,7 +59,7 @@ function buildChannels() {
                         { label: "Honeypot", value: "honeypot", description: "Channel where members who message are kicked" }
                     ])
             ),
-            new ActionRowBuilder().addComponents(button("cfg_home", "Back", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button("cfg_home", "Back", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }
@@ -83,7 +83,7 @@ function buildChannelSetting(setting) {
                     .setMinValues(1)
                     .setMaxValues(1)
             ),
-            new ActionRowBuilder().addComponents(button("cfg_channels", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary))
+            new ActionRowBuilder().addComponents(button("cfg_channels", "Choose Another", ButtonStyle.Secondary), button("cfg_home", "Home", ButtonStyle.Secondary), button("hub_refresh", "Back to /config", ButtonStyle.Secondary))
         ]
     };
 }
