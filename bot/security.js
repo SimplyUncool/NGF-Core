@@ -463,6 +463,7 @@ async function handleAuditEntry(entry, guild, client) {
         return;
     }
     if (action === AuditLogEvent.BotAdd) {
+        if (entry.executorId === guild.ownerId) return;
         const botMember = guild.members.cache.get(entry.targetId) || await guild.members.fetch(entry.targetId).catch(() => null);
         if (botMember?.user?.bot) await kickBotImmediately(botMember, client);
         return;

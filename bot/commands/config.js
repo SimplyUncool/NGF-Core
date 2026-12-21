@@ -20,6 +20,7 @@ const {
 
 const { loadData, saveData, getRosterLimit, getDemandLimit } = require("./database.js");
 const { createErrorEmbed, createSuccessEmbed } = require("./embeds.js");
+const ticketSystem = require("./tickets.js");
 
 const dbPath = path.resolve(process.env.SUPER_LEAGUE_DB_PATH || path.join(__dirname, "..", "users.json"));
 const ticketConfigPath = path.join(path.dirname(dbPath), "tickets.json");
@@ -257,6 +258,7 @@ function buildTickets() {
                 { label: "Ticket Category", value: "category", description: "Category where new tickets are created" },
                 { label: "Panel Channel", value: "panel", description: "Channel where the ticket panel is posted" }
             ]),
+            new ActionRowBuilder().addComponents(button("cfg_ticket_publish", "Publish Ticket Panel", ButtonStyle.Success)),
             backRow()
         ]
     };
@@ -381,6 +383,18 @@ async function handleInteraction(interaction) {
         if (id === "cfg_roles") return interaction.update(buildRoles());
         if (id === "cfg_limits") return interaction.update(buildLimits());
         if (id === "cfg_tickets") return interaction.update(buildTickets());
+        if (id === "cfg_ticket_publish") {
+            const { config, guild: ticket } = ticketSystem.getGuildConfig(interaction.guild.id);
+            if (!ticket.categoryId) return interaction.reply({ embeds: [createErrorEmbed("Set the ticket category in this panel first.", interaction.guild)], ephemeral: true });
+            const channel = interaction.guild.channels.cache.get(ticket.panelChannelId);
+            if (!channel?.isTextBased()) return interaction.reply({ embeds: [createErrorEmbed("Set a valid ticket panel channel in this panel first.", interaction.guild)], ephemeral: true });
+            const category = interaction.guild.channels.cache.get(ticket.categoryId);
+            if (!category || category.type !== ChannelType.GuildCategory) return interaction.reply({ embeds: [createErrorEmbed("The configured ticket category no longer exists. Select it again.", interaction.guild)], ephemeral: true });
+            const message = await channel.send(ticketSystem.buildPanel(interaction.guild));
+            ticket.panelMessageId = message.id;
+            ticketSystem.saveConfig(config);
+            return interaction.update({ embeds: [createSuccessEmbed(interaction.guild, "Ticket Panel Published", "Published the support ticket panel in <#" + channel.id + ">.")], components: buildTickets().components });
+        }
         if (id === "cfg_access") return interaction.update(buildAccess());
 
         if (id === "cfg_roster_limit") {

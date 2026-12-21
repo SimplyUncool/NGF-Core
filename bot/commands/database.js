@@ -150,6 +150,10 @@ function normalizeData(parsed) {
                 rawSettings.offers && typeof rawSettings.offers === "object"
                     ? rawSettings.offers
                     : {},
+            giveaways:
+                rawSettings.giveaways && typeof rawSettings.giveaways === "object"
+                    ? rawSettings.giveaways
+                    : {},
             robloxLinks:
                 rawSettings.robloxLinks && typeof rawSettings.robloxLinks === "object"
                     ? rawSettings.robloxLinks

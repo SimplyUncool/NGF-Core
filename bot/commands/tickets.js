@@ -346,4 +346,4 @@ async function handleButton(interaction) {
     }
 }
 
-module.exports = { command, handleButton };
+module.exports = { command, handleButton, buildPanel, loadConfig, saveConfig, getGuildConfig };
