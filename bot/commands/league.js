@@ -2,7 +2,7 @@
 
 const {
   SlashCommandBuilder, MessageFlags, ContainerBuilder, TextDisplayBuilder,
-  SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder,
+  SeparatorBuilder, SeparatorSpacingSize, SectionBuilder, ThumbnailBuilder, ActionRowBuilder, ButtonBuilder,
   ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
 const { loadData, saveData, getRosterLimit } = require("./database.js");
@@ -36,9 +36,12 @@ function state(data, guildId) {
 function t(content) { return new TextDisplayBuilder().setContent(content); }
 function r(...items) { return new ActionRowBuilder().addComponents(...items); }
 function b(label, id, style = ButtonStyle.Secondary) { return new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style); }
+function titleCase(value) {
+  return String(value).toLowerCase().replace(/\\b[a-z]/g, letter => letter.toUpperCase());
+}
 function panel(title, body, rows = [], color = 0x5865f2) {
   const c = new ContainerBuilder().setAccentColor(color)
-    .addTextDisplayComponents(t("# " + title))
+    .addTextDisplayComponents(t("# " + titleCase(title)))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(t(body));
   for (const row of rows) c.addActionRowComponents(row);
@@ -158,7 +161,7 @@ async function handleInteraction(i) {
   if (id === "league:team-select") {
     const roleId = i.values[0], team = data.teams[roleId], role = i.guild.roles.cache.get(roleId);
     if (!team || !role) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
-    return i.update({ components: [panel(role.name.toUpperCase(), "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Roster", "league:roster:" + roleId, ButtonStyle.Primary), b("Add player", "league:add-player:" + roleId, ButtonStyle.Success), b("Release player", "league:release-player:" + roleId, ButtonStyle.Danger)), r(b("Change manager", "league:manager-change:" + roleId), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])] });
+    return i.update({ components: [panel(role.name, "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Roster", "league:roster:" + roleId, ButtonStyle.Primary), b("Add player", "league:add-player:" + roleId, ButtonStyle.Success), b("Release player", "league:release-player:" + roleId, ButtonStyle.Danger)), r(b("Change manager", "league:manager-change:" + roleId), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])] });
   }
   if (id.startsWith("league:roster:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId];
