@@ -3,10 +3,12 @@
 const {
   SlashCommandBuilder, MessageFlags, ContainerBuilder, TextDisplayBuilder,
   SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder,
-  ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle
+  ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
 const { loadData, saveData } = require("./database.js");
 const { canRunLeagueAdmin } = require("./permissions.js");
+const { assignManagerRoles, removeFormerManagerRoles } = require("./managerrole.js");
+const { findTeamAccess } = require("./teamstaff.js");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -50,11 +52,15 @@ function hub(guild, data) {
      r(b("Disputes", "league:disputes"), b("Staff review", "league:review", ButtonStyle.Success))]);
 }
 function teamsView(guild, data) {
-  const list = Object.entries(data.teams).map(([id, team]) => {
+  const entries = Object.entries(data.teams).filter(([id]) => guild.roles.cache.has(id));
+  const list = entries.map(([id, team]) => {
     const role = guild.roles.cache.get(id);
     return role ? "**" + role.name + "** — Manager: " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant") : null;
   }).filter(Boolean);
-  return panel("TEAMS", list.length ? list.join("\n") : "No registered teams.", [r(b("Back", "league:home"))]);
+  const rows = [];
+  if (entries.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:team-select").setPlaceholder("Select a team to manage").addOptions(entries.slice(0, 25).map(([id]) => ({ label: guild.roles.cache.get(id).name.slice(0, 100), value: id }))));
+  rows.push(r(b("Register team", "league:register", ButtonStyle.Success), b("Back", "league:home")));
+  return panel("TEAMS", list.length ? list.join("\n") : "No registered teams.", rows);
 }
 function matchesView(guild, data) {
   const matches = state(data, guild.id).matches.slice(-25).reverse();
@@ -81,8 +87,7 @@ function matchView(guild, data, id, viewer, isStaff = false) {
   const m = state(data, guild.id).matches.find(x => x.id === id);
   if (!m) return panel("MATCH NOT FOUND", "This fixture no longer exists.", [r(b("Back", "league:matches"))], 0xed4245);
   const rows = [];
-  const isManager = data.teams[m.home]?.managerid === viewer || data.teams[m.away]?.managerid === viewer;
-  if (m.status === "scheduled" && isManager) rows.push(r(b("Submit result", "league:result:" + id, ButtonStyle.Success), b("Open dispute", "league:dispute:" + id, ButtonStyle.Danger)));
+  if (m.status === "scheduled" && isStaff) rows.push(r(b("Submit result", "league:result:" + id, ButtonStyle.Success), b("Open dispute", "league:dispute:" + id, ButtonStyle.Danger)));
   if (m.status === "pending" && isStaff) rows.push(r(b("Approve result", "league:approve:" + id, ButtonStyle.Success), b("Reject result", "league:reject:" + id, ButtonStyle.Danger)));
   rows.push(r(b("Back to matches", "league:matches"), b("Home", "league:home")));
   const body = "**" + (guild.roles.cache.get(m.home)?.name || "Deleted team") + " vs " + (guild.roles.cache.get(m.away)?.name || "Deleted team") +
@@ -129,6 +134,59 @@ async function handleInteraction(i) {
   if (!staff) return i.reply({ content: "This league panel is public, but only members on the League Administration access list can use it.", flags: EPHEMERAL });
   if (id === "league:home") return update(hub(i.guild, data));
   if (id === "league:teams") return update(teamsView(i.guild, data));
+  if (id === "league:register") return i.reply({ components: [panel("REGISTER TEAM", "Select the Discord role already created for this team.", [r(new RoleSelectMenuBuilder().setCustomId("league:register-role").setPlaceholder("Select team role").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])], flags: V2 | EPHEMERAL });
+  if (id === "league:register-role") {
+    const roleId = i.values[0], role = i.guild.roles.cache.get(roleId);
+    if (!role || role.id === i.guild.id || data.teams[roleId]) return i.reply({ content: "Choose a valid, unregistered team role.", flags: EPHEMERAL });
+    if ([data.settings.managerRoles[i.guild.id], data.settings.assistantManagerRoles[i.guild.id], data.settings.playerManagerRoles[i.guild.id]].includes(roleId)) return i.reply({ content: "That role is configured as a staff role, not a team role.", flags: EPHEMERAL });
+    return i.update({ components: [panel("APPOINT MANAGER", "Choose the team's first manager.", [r(new UserSelectMenuBuilder().setCustomId("league:register-manager:" + roleId).setPlaceholder("Select manager").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])] });
+  }
+  if (id.startsWith("league:register-manager:")) {
+    const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), userId = i.values[0];
+    const member = await i.guild.members.fetch(userId).catch(() => null);
+    if (!role || data.teams[roleId] || !member || member.user.bot || findTeamAccess(data, userId) || Object.keys(data.teams).some(teamId => member.roles.cache.has(teamId))) return i.reply({ content: "That team or manager selection is no longer valid.", flags: EPHEMERAL });
+    try { await assignManagerRoles(member, role, data, "Team registered by " + i.user.tag); }
+    catch (error) { return i.reply({ content: error.message || "I could not assign manager roles.", flags: EPHEMERAL }); }
+    data.teams[roleId] = { managerid: userId, staff: { assistant_manager: null, player_manager: null } };
+    saveData(data);
+    return i.update({ components: [panel("TEAM REGISTERED", "**" + role.name + "** is now registered.\\nManager: <@" + userId + ">.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
+  }
+  if (id === "league:team-select") {
+    const roleId = i.values[0], team = data.teams[roleId], role = i.guild.roles.cache.get(roleId);
+    if (!team || !role) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
+    return i.update({ components: [panel(role.name.toUpperCase(), "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Change manager", "league:manager-change:" + roleId, ButtonStyle.Primary), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])] });
+  }
+  if (id.startsWith("league:manager-change:")) {
+    const roleId = id.split(":")[2];
+    return i.reply({ components: [panel("CHANGE MANAGER", "Select the replacement team manager.", [r(new UserSelectMenuBuilder().setCustomId("league:manager-set:" + roleId).setPlaceholder("Select manager").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])], flags: V2 | EPHEMERAL });
+  }
+  if (id.startsWith("league:manager-set:")) {
+    const roleId = id.split(":")[2], team = data.teams[roleId], role = i.guild.roles.cache.get(roleId), userId = i.values[0];
+    const member = await i.guild.members.fetch(userId).catch(() => null);
+    if (!team || !role || !member || member.user.bot || team.managerid === userId || findTeamAccess(data, userId) || Object.keys(data.teams).some(otherId => otherId !== roleId && member.roles.cache.has(otherId))) return i.reply({ content: "That manager selection is invalid or already holds a team position.", flags: EPHEMERAL });
+    try { await assignManagerRoles(member, role, data, "Team manager changed by " + i.user.tag); }
+    catch (error) { return i.reply({ content: error.message || "I could not assign manager roles.", flags: EPHEMERAL }); }
+    const previous = team.managerid; team.managerid = userId; saveData(data);
+    if (previous) await removeFormerManagerRoles(i.guild, previous, role, data, "Removed after manager change by " + i.user.tag);
+    return i.update({ components: [panel("MANAGER UPDATED", "<@" + userId + "> now manages **" + role.name + "**.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
+  }
+  if (id.startsWith("league:disband:")) {
+    const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId);
+    if (!data.teams[roleId] || !role) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
+    return i.reply({ components: [panel("CONFIRM DISBAND", "This removes the team from the league and its team role from every member. This cannot be undone.", [r(b("Confirm disband", "league:disband-confirm:" + roleId, ButtonStyle.Danger), b("Cancel", "league:teams"))], 0xed4245)], flags: V2 | EPHEMERAL });
+  }
+  if (id.startsWith("league:disband-confirm:")) {
+    const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId];
+    if (!role || !team) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
+    if (!role.editable) return i.reply({ content: "I cannot manage that team role. Check role position and Manage Roles.", flags: EPHEMERAL });
+    for (const member of [...role.members.values()]) {
+      try { await member.roles.remove(role, "Team disbanded by " + i.user.tag); }
+      catch { return i.reply({ content: "I could not remove the team role from every member. The team remains registered.", flags: EPHEMERAL }); }
+    }
+    delete data.teams[roleId]; saveData(data);
+    if (team.managerid) await removeFormerManagerRoles(i.guild, team.managerid, role, data, "Team disbanded by " + i.user.tag);
+    return i.update({ components: [panel("TEAM DISBANDED", "**" + role.name + "** has been removed from the league.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
+  }
   if (id === "league:matches") return update(matchesView(i.guild, data));
   if (id === "league:standings") return update(standingsView(i.guild, data));
   if (id === "league:disputes") return update(disputesView(i.guild, data));
