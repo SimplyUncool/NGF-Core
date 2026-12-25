@@ -5,7 +5,8 @@ const {
   SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder,
   ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
-const { loadData, saveData } = require("./database.js");
+const { loadData, saveData, getRosterLimit } = require("./database.js");
+const { ensureGuildMembers, getRosterPlayers, isRosterFull } = require("./rosterutils.js");
 const { canRunLeagueAdmin } = require("./permissions.js");
 const { assignManagerRoles, removeFormerManagerRoles } = require("./managerrole.js");
 const { findTeamAccess } = require("./teamstaff.js");
@@ -155,7 +156,46 @@ async function handleInteraction(i) {
   if (id === "league:team-select") {
     const roleId = i.values[0], team = data.teams[roleId], role = i.guild.roles.cache.get(roleId);
     if (!team || !role) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
-    return i.update({ components: [panel(role.name.toUpperCase(), "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Change manager", "league:manager-change:" + roleId, ButtonStyle.Primary), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])] });
+    return i.update({ components: [panel(role.name.toUpperCase(), "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Roster", "league:roster:" + roleId, ButtonStyle.Primary), b("Add player", "league:add-player:" + roleId, ButtonStyle.Success), b("Release player", "league:release-player:" + roleId, ButtonStyle.Danger)), r(b("Change manager", "league:manager-change:" + roleId), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])] });
+  }
+  if (id.startsWith("league:roster:")) {
+    const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId];
+    if (!role || !team) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
+    try { await ensureGuildMembers(i.guild); }
+    catch { return i.reply({ content: "I could not load the server member list. Check the Server Members intent.", flags: EPHEMERAL }); }
+    const players = getRosterPlayers(role, team);
+    const body = players.length ? players.map((member, index) => (index + 1) + ". " + member).join("\\n") : "No players are currently on this team.";
+    return i.reply({ components: [panel(role.name.toUpperCase() + " • ROSTER", "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant") + "\\n**Players:** " + players.length + "/" + getRosterLimit(data, i.guild.id) + "\\n\\n" + body, [r(b("Close", "league:teams"))])], flags: V2 | EPHEMERAL });
+  }
+  if (id.startsWith("league:add-player:")) {
+    const roleId = id.split(":")[2];
+    if (!data.teams[roleId] || !i.guild.roles.cache.has(roleId)) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
+    return i.reply({ components: [panel("ADD PLAYER", "Select a member to add to this team.", [r(new UserSelectMenuBuilder().setCustomId("league:add-player-select:" + roleId).setPlaceholder("Select player").setMinValues(1).setMaxValues(1))])], flags: V2 | EPHEMERAL });
+  }
+  if (id.startsWith("league:add-player-select:")) {
+    const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId], userId = i.values[0];
+    const member = await i.guild.members.fetch(userId).catch(() => null);
+    if (!role || !team || !member || member.user.bot || member.roles.cache.has(roleId) || findTeamAccess(data, userId) || Object.keys(data.teams).some(otherId => otherId !== roleId && member.roles.cache.has(otherId))) return i.reply({ content: "That member cannot be added to this team.", flags: EPHEMERAL });
+    await ensureGuildMembers(i.guild).catch(() => null);
+    if (isRosterFull(role, team, getRosterLimit(data, i.guild.id))) return i.reply({ content: "This team has reached its roster limit.", flags: EPHEMERAL });
+    if (!member.manageable || !role.editable) return i.reply({ content: "I cannot manage that member or team role. Check role hierarchy and Manage Roles.", flags: EPHEMERAL });
+    try { await member.roles.add(role, "Player added by " + i.user.tag); }
+    catch { return i.reply({ content: "I could not add that member. Check Manage Roles and role hierarchy.", flags: EPHEMERAL }); }
+    return i.reply({ content: member.user.tag + " was added to " + role.name + ".", flags: EPHEMERAL });
+  }
+  if (id.startsWith("league:release-player:")) {
+    const roleId = id.split(":")[2];
+    if (!data.teams[roleId] || !i.guild.roles.cache.has(roleId)) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
+    return i.reply({ components: [panel("RELEASE PLAYER", "Select a player to release from this team.", [r(new UserSelectMenuBuilder().setCustomId("league:release-player-select:" + roleId).setPlaceholder("Select player").setMinValues(1).setMaxValues(1))])], flags: V2 | EPHEMERAL });
+  }
+  if (id.startsWith("league:release-player-select:")) {
+    const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId], userId = i.values[0];
+    const member = await i.guild.members.fetch(userId).catch(() => null);
+    if (!role || !team || !member || !member.roles.cache.has(roleId) || userId === team.managerid || Object.values(team.staff).includes(userId)) return i.reply({ content: "That member is not a releasable player on this team.", flags: EPHEMERAL });
+    if (!member.manageable || !role.editable) return i.reply({ content: "I cannot manage that member or team role. Check role hierarchy and Manage Roles.", flags: EPHEMERAL });
+    try { await member.roles.remove(role, "Player released by " + i.user.tag); }
+    catch { return i.reply({ content: "I could not release that player. Check Manage Roles and role hierarchy.", flags: EPHEMERAL }); }
+    return i.reply({ content: member.user.tag + " was released from " + role.name + ".", flags: EPHEMERAL });
   }
   if (id.startsWith("league:manager-change:")) {
     const roleId = id.split(":")[2];
