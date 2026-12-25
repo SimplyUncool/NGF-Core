@@ -7,8 +7,10 @@ const {
 } = require("discord.js");
 const { loadData, saveData, getRosterLimit } = require("./database.js");
 const { ensureGuildMembers, getRosterPlayers, isRosterFull } = require("./rosterutils.js");
-const { canRunLeagueAdmin } = require("./permissions.js");
+const { hasAccess } = require("./permissions.js");
 const { assignManagerRoles, removeFormerManagerRoles } = require("./managerrole.js");
+const { removeAssistantManagerRoleIfUnused } = require("./assistantmanagerrole.js");
+const { removePlayerManagerRoleIfUnused } = require("./playermanagerrole.js");
 const { findTeamAccess } = require("./teamstaff.js");
 
 const V2 = MessageFlags.IsComponentsV2;
@@ -18,7 +20,7 @@ const command = {
   async execute(i) {
     if (!i.guild) return i.reply({ content: "Use this command inside the league server.", flags: EPHEMERAL });
     const data = loadData();
-    if (!canRunLeagueAdmin(i, data)) return i.reply({ content: "You need League Administration access from /config to open this panel.", flags: EPHEMERAL });
+    if (!hasAccess(data, i.user.id, "league_admin", i)) return i.reply({ content: "You need to be added to League Administration in /config to open this panel.", flags: EPHEMERAL });
     await i.reply({ components: [hub(i.guild, data)], flags: V2 });
   }
 };
@@ -131,7 +133,7 @@ function managerFor(data, userId, match) {
 async function handleInteraction(i) {
   if (!i.guild) return true;
   const data = loadData(), s = state(data, i.guild.id), id = i.customId;
-  const staff = canRunLeagueAdmin(i, data);
+  const staff = hasAccess(data, i.user.id, "league_admin", i);
   const update = component => i.update({ components: [component] });
   if (!staff) return i.reply({ content: "This league panel is public, but only members on the League Administration access list can use it.", flags: EPHEMERAL });
   if (id === "league:home") return update(hub(i.guild, data));
@@ -220,12 +222,19 @@ async function handleInteraction(i) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId];
     if (!role || !team) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
     if (!role.editable) return i.reply({ content: "I cannot manage that team role. Check role position and Manage Roles.", flags: EPHEMERAL });
+    await ensureGuildMembers(i.guild).catch(() => null);
+    const removed = [];
     for (const member of [...role.members.values()]) {
-      try { await member.roles.remove(role, "Team disbanded by " + i.user.tag); }
-      catch { return i.reply({ content: "I could not remove the team role from every member. The team remains registered.", flags: EPHEMERAL }); }
+      try { await member.roles.remove(role, "Team disbanded by " + i.user.tag); removed.push(member); }
+      catch {
+        for (const restored of removed) await restored.roles.add(role, "Rolling back incomplete team disband").catch(() => null);
+        return i.reply({ content: "I could not remove the team role from every member. The team remains registered and completed removals were rolled back.", flags: EPHEMERAL });
+      }
     }
     delete data.teams[roleId]; saveData(data);
     if (team.managerid) await removeFormerManagerRoles(i.guild, team.managerid, role, data, "Team disbanded by " + i.user.tag);
+    if (team.staff.assistant_manager) await removeAssistantManagerRoleIfUnused(i.guild, team.staff.assistant_manager, data, "Team disbanded by " + i.user.tag);
+    if (team.staff.player_manager) await removePlayerManagerRoleIfUnused(i.guild, team.staff.player_manager, data, "Team disbanded by " + i.user.tag);
     return i.update({ components: [panel("TEAM DISBANDED", "**" + role.name + "** has been removed from the league.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
   }
   if (id === "league:matches") return update(matchesView(i.guild, data));
