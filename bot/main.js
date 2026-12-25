@@ -40,6 +40,7 @@ const { loadData } = require("./commands/database.js");
 const { sendStaffCommandLog } = require("./commands/stafflog.js");
 const { initializeSecurity } = require("./security.js");
 const report = require("./commands/report.js");
+const league = require("./commands/league.js");
 const { initializeAuditLogs } = require("./auditLogs.js");
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error("DISCORD_TOKEN is required. Set it in your .env file.");
@@ -49,7 +50,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBit
 initializeSecurity(client);
 initializeAuditLogs(client);
 const commands = new Collection();
-const commandList = [offer.command, release.command, teamswap.command, roster.command, teamcreate.command, teamdisband.command, teamlist.command, overroster.command, managerswap.command, teamstaff.fofillCommand, teamstaff.promoteCommand, teamstaff.demoteCommand, demand.command, access.echoCommand, moderation.command, giveaways.command, report.command, lockCmds.lockCommand, lockCmds.unlockCommand, purge.command, config.command, lockdown.command, robloxverify.command, ticketclose.command, invites.command, afkCommand.command, levels.command];
+const commandList = [league.command, offer.command, release.command, teamswap.command, roster.command, teamcreate.command, teamdisband.command, teamlist.command, overroster.command, managerswap.command, teamstaff.fofillCommand, teamstaff.promoteCommand, teamstaff.demoteCommand, demand.command, access.echoCommand, moderation.command, giveaways.command, report.command, lockCmds.lockCommand, lockCmds.unlockCommand, purge.command, config.command, lockdown.command, robloxverify.command, ticketclose.command, invites.command, afkCommand.command, levels.command];
 for (const command of commandList) commands.set(command.data.name, command);
 const commandData = commands.map(command => command.data.toJSON());
 const rest = new REST({ version: "10" }).setToken(token);
@@ -61,6 +62,7 @@ client.on("interactionCreate", async interaction => {
   if (interaction.isAutocomplete()) { const command = commands.get(interaction.commandName); if (!command?.autocomplete) return; try { await command.autocomplete(interaction); } catch (error) { if (!isUnknownInteraction(error)) console.error("Autocomplete error:", error); } return; }
   if (interaction.isChatInputCommand()) { const command = commands.get(interaction.commandName); if (!command) return; try { await command.execute(makePublicInteraction(interaction)); } catch (error) { if (!isUnknownInteraction(error)) console.error(error); await safeInteractionError(interaction, "Something went wrong while running that command."); } finally { try { await sendStaffCommandLog(interaction); } catch (error) { if (!isUnknownInteraction(error)) console.error(error); } } return; }
   if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu?.() || interaction.isChannelSelectMenu?.() || interaction.isUserSelectMenu?.() || interaction.isModalSubmit()) {
+    if (interaction.customId?.startsWith("league:")) { try { if (await league.handleInteraction(interaction)) return; } catch (error) { if (!isUnknownInteraction(error)) console.error("League interaction error:", error); await safeInteractionError(interaction, "Something went wrong while handling the league interface."); } return; }
     if (interaction.customId?.startsWith("hub_")) { try { if (await config.handleInteraction(interaction)) return; } catch (error) { if (!isUnknownInteraction(error)) console.error("Unified config interaction error:", error); await safeInteractionError(interaction, "Something went wrong while opening configuration."); } return; }
     if (interaction.customId?.startsWith("cfg_")) { try { if (await inviteConfig.handleInteraction(interaction)) return; await configPages.handleInteraction(interaction); } catch (error) { if (!isUnknownInteraction(error)) console.error("Config interaction error:", error); await safeInteractionError(interaction, "Something went wrong while updating the configuration."); } return; }
     if (interaction.customId?.startsWith("lvlcfg_")) { try { await levels.handleInteraction(interaction); } catch (error) { if (!isUnknownInteraction(error)) console.error("Levels configuration error:", error); await safeInteractionError(interaction, "Something went wrong while updating the level configuration."); } return; }
