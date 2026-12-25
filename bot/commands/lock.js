@@ -40,9 +40,10 @@ function previousState(channel, everyoneId) {
 function checkContext(interaction) {
     if (!interaction.guild || !interaction.channel) return "This command can only be used in a server channel.";
     if (!interaction.channel.isThread?.() && !interaction.channel.permissionOverwrites) return "This channel type cannot be locked.";
-    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) return "You need the Manage Channels permission.";
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return "You need the Manage Channels permission.";
     const me = interaction.guild.members.me;
-    if (!me || !interaction.channel.permissionsFor(me)?.has(PermissionFlagsBits.ManageChannels)) return "I need the Manage Channels permission in this channel.";
+    const botIsAdmin = me?.permissions?.has(PermissionFlagsBits.Administrator) === true;
+    if (!me || (!botIsAdmin && !interaction.channel.permissionsFor(me)?.has(PermissionFlagsBits.ManageChannels))) return "I need the Manage Channels permission in this channel.";
     return null;
 }
 
@@ -99,7 +100,7 @@ const lockCommand = {
             });
         } catch (error) {
             console.error("Lock error:", error);
-            return interaction.reply({ content: "I could not lock this channel. Check that I have Manage Channels and that my role is high enough.", ephemeral: true });
+            return interaction.reply({ content: `Lock failed: ${error.message || error.code || "Unknown Discord API error"}. Verify channel type and Manage Channels; Administrator should bypass channel permission restrictions.`, ephemeral: true });
         }
     }
 };
@@ -144,7 +145,7 @@ const unlockCommand = {
             });
         } catch (error) {
             console.error("Unlock error:", error);
-            return interaction.reply({ content: "I could not unlock this channel. Check that I have Manage Channels.", ephemeral: true });
+            return interaction.reply({ content: `Unlock failed: ${error.message || error.code || "Unknown Discord API error"}. Verify Manage Channels and channel access.`, ephemeral: true });
         }
     }
 };

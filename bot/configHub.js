@@ -30,7 +30,7 @@ function home(guild) {
                 { name: "League", value: "Channels, staff roles, limits, tickets and access lists.", inline: true },
                 { name: "Applications", value: "Forms, questions, review workflow, roles, cooldowns and publishing.", inline: true },
                 { name: "Levels", value: "XP, cooldowns, announcements, ignored channels and level roles.", inline: true },
-                { name: "Security", value: "Emergency lockdown and current anti-nuke/anti-raid status.", inline: true }
+                { name: "Security", value: "Emergency lockdown and current anti-nuke/anti-raid status.", inline: true }, { name: "Reports", value: "Member reports, violation submissions and staff support tickets.", inline: true }
             )
             .setFooter({ text: "NextGen Football • Server Owner Configuration" })],
         components: [

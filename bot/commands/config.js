@@ -34,7 +34,8 @@ function ensureTicketConfig(config, guildId) {
     config.guilds[guildId] ??= {
         categoryId: null,
         panelChannelId: null,
-        panelMessageId: null
+        panelMessageId: null,
+        reportsChannelId: null
     };
     return config.guilds[guildId];
 }
@@ -100,7 +101,7 @@ function mainEmbed(guild, data) {
             },
             {
                 name: "Tickets",
-                value: `Category: ${status(tickets.categoryId && `<#${tickets.categoryId}>`)}\nPanel: ${status(tickets.panelChannelId && `<#${tickets.panelChannelId}>`)}`,
+                value: `Category: ${status(tickets.categoryId && `<#${tickets.categoryId}>`)}\nPanel: ${status(tickets.panelChannelId && `<#${tickets.panelChannelId}>`)}\nReports: ${status(tickets.reportsChannelId && `<#${tickets.reportsChannelId}>`)}`,
                 inline: true
             },
             {
@@ -256,7 +257,7 @@ function buildTickets() {
         components: [
             settingSelect("cfg_ticket_setting", "Choose a ticket setting", [
                 { label: "Ticket Category", value: "category", description: "Category where new tickets are created" },
-                { label: "Panel Channel", value: "panel", description: "Channel where the ticket panel is posted" }
+                { label: "Panel Channel", value: "panel", description: "Channel where the ticket panel is posted" }, { label: "Reports Channel", value: "reports", description: "Where member reports are delivered to staff" }
             ]),
             new ActionRowBuilder().addComponents(button("cfg_ticket_publish", "Publish Ticket Panel", ButtonStyle.Success)),
             backRow()
@@ -267,7 +268,7 @@ function buildTickets() {
 function buildTicketSetting(setting) {
     const details = {
         category: ["Ticket Category", "Select the category where new support tickets should be created."],
-        panel: ["Ticket Panel Channel", "Select the channel where the public ticket panel should be posted."]
+        panel: ["Ticket Panel Channel", "Select the channel where the public ticket panel should be posted."], reports: ["Reports Channel", "Select the staff-only channel where server and league violation reports are delivered."]
     }[setting];
     if (!details) return buildTickets();
 
@@ -484,6 +485,11 @@ async function handleInteraction(interaction) {
                 ticket.panelChannelId = channelId;
                 saveTicketConfig(config);
                 return interaction.update({ embeds: [createSuccessEmbed(interaction.guild, "Ticket Panel Channel Updated", `The ticket panel channel is now <#${channelId}>.`)], components: buildTicketSetting("panel").components });
+            }
+            if (setting === "reports") {
+                ticket.reportsChannelId = channelId;
+                saveTicketConfig(config);
+                return interaction.update({ embeds: [createSuccessEmbed(interaction.guild, "Reports Channel Updated", `Staff violation reports will now be delivered to <#${channelId}>.`)], components: buildTicketSetting("reports").components });
             }
         }
     }

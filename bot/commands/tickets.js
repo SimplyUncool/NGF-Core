@@ -27,6 +27,7 @@ function loadConfig() {
         const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
         if (!parsed || typeof parsed !== "object") return { guilds: {} };
         if (!parsed.guilds || typeof parsed.guilds !== "object") parsed.guilds = {};
+        for (const entry of Object.values(parsed.guilds)) entry.reportsChannelId ??= null;
         return parsed;
     } catch (error) {
         console.error("Failed to load ticket configuration:", error);
@@ -47,7 +48,8 @@ function getGuildConfig(guildId) {
         config.guilds[guildId] = {
             categoryId: null,
             panelChannelId: null,
-            panelMessageId: null
+            panelMessageId: null,
+            reportsChannelId: null
         };
         saveConfig(config);
     }
@@ -229,7 +231,7 @@ async function handleButton(interaction) {
 
     const { guild: ticketConfig } = getGuildConfig(interaction.guild.id);
 
-    if (interaction.customId === "ticket_create") {
+    if (interaction.customId === "ticket_create" || interaction.customId === "report_ticket") {
         if (!ticketConfig.categoryId) {
             return interaction.reply({ content: "Tickets have not been configured yet. Please contact a server administrator.", ephemeral: true });
         }
