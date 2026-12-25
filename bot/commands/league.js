@@ -1,0 +1,201 @@
+"use strict";
+
+const {
+  SlashCommandBuilder, MessageFlags, ContainerBuilder, TextDisplayBuilder,
+  SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder,
+  ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle
+} = require("discord.js");
+const { loadData, saveData } = require("./database.js");
+const { canRunLeagueAdmin } = require("./permissions.js");
+
+const V2 = MessageFlags.IsComponentsV2;
+const EPHEMERAL = MessageFlags.Ephemeral;
+const command = {
+  data: new SlashCommandBuilder().setName("league").setDescription("Open the unified NextGen Football league hub."),
+  async execute(i) {
+    if (!i.guild) return i.reply({ content: "Use this command inside the league server.", flags: EPHEMERAL });
+    const data = loadData();
+    await i.reply({ components: [hub(i.guild, data)], flags: V2 | EPHEMERAL });
+  }
+};
+
+function state(data, guildId) {
+  data.settings.offers ??= {};
+  const key = "__league__" + guildId;
+  data.settings.offers[key] ??= { matches: [], disputes: [], nextMatchId: 1, nextDisputeId: 1 };
+  const s = data.settings.offers[key];
+  s.matches ??= []; s.disputes ??= []; s.nextMatchId ??= 1; s.nextDisputeId ??= 1;
+  return s;
+}
+function t(content) { return new TextDisplayBuilder().setContent(content); }
+function r(...items) { return new ActionRowBuilder().addComponents(...items); }
+function b(label, id, style = ButtonStyle.Secondary) { return new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style); }
+function panel(title, body, rows = [], color = 0x5865f2) {
+  const c = new ContainerBuilder().setAccentColor(color)
+    .addTextDisplayComponents(t("# " + title + "\n" + body))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+  for (const row of rows) c.addActionRowComponents(row);
+  return c;
+}
+function hub(guild, data) {
+  const s = state(data, guild.id);
+  const teams = Object.keys(data.teams).filter(id => guild.roles.cache.has(id)).length;
+  const pending = s.matches.filter(m => m.status === "pending").length;
+  const disputes = s.disputes.filter(d => d.status === "open").length;
+  return panel("NEXTGEN FOOTBALL • LEAGUE HUB",
+    "League operations in one place.\n\n**Registered teams:** " + teams +
+    "\n**Results awaiting staff approval:** " + pending + "\n**Open disputes:** " + disputes,
+    [r(b("Teams", "league:teams"), b("Matches", "league:matches"), b("Standings", "league:standings")),
+     r(b("Disputes", "league:disputes"), b("Staff review", "league:review", ButtonStyle.Primary), b("Create fixture", "league:create", ButtonStyle.Success))]);
+}
+function teamsView(guild, data) {
+  const list = Object.entries(data.teams).map(([id, team]) => {
+    const role = guild.roles.cache.get(id);
+    return role ? "**" + role.name + "** — Manager: " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant") : null;
+  }).filter(Boolean);
+  return panel("TEAMS", list.length ? list.join("\n") : "No registered teams.", [r(b("Back", "league:home"))]);
+}
+function matchesView(guild, data) {
+  const matches = state(data, guild.id).matches.slice(-25).reverse();
+  const options = matches.map(m => ({ label: ("#" + m.id + " " + (guild.roles.cache.get(m.home)?.name || "Unknown") + " vs " + (guild.roles.cache.get(m.away)?.name || "Unknown")).slice(0, 100), value: String(m.id), description: (m.status + (m.date ? " • " + m.date : "")).slice(0, 100) }));
+  const rows = [];
+  if (options.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:match").setPlaceholder("Select a fixture").addOptions(options)));
+  rows.push(r(b("Create fixture", "league:create", ButtonStyle.Success), b("Back", "league:home")));
+  return panel("FIXTURES & RESULTS", options.length ? "Select a match to view its status and available actions." : "No fixtures have been created.", rows);
+}
+function standingsView(guild, data) {
+  const table = Object.entries(data.teams).map(([id]) => ({ id, role: guild.roles.cache.get(id), p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 })).filter(x => x.role);
+  const byId = new Map(table.map(x => [x.id, x]));
+  for (const m of state(data, guild.id).matches.filter(x => x.status === "approved" && x.score)) {
+    const h = byId.get(m.home), a = byId.get(m.away); if (!h || !a) continue;
+    const hs = m.score.home, as = m.score.away;
+    h.p++; a.p++; h.gf += hs; h.ga += as; a.gf += as; a.ga += hs;
+    if (hs > as) { h.w++; a.l++; h.pts += 3; } else if (as > hs) { a.w++; h.l++; a.pts += 3; } else { h.d++; a.d++; h.pts++; a.pts++; }
+  }
+  table.sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || a.role.name.localeCompare(b.role.name));
+  const lines = table.map((x, i) => (i + 1) + ". **" + x.role.name + "** — " + x.pts + " pts | " + x.p + " P | " + x.w + " W | " + x.d + " D | " + x.l + " L | " + (x.gf - x.ga) + " GD");
+  return panel("OFFICIAL STANDINGS", lines.length ? lines.join("\n") : "No registered teams.", [r(b("Refresh", "league:standings"), b("Back", "league:home"))]);
+}
+function matchView(guild, data, id, viewer) {
+  const m = state(data, guild.id).matches.find(x => x.id === id);
+  if (!m) return panel("MATCH NOT FOUND", "This fixture no longer exists.", [r(b("Back", "league:matches"))], 0xed4245);
+  const rows = [];
+  const isManager = data.teams[m.home]?.managerid === viewer || data.teams[m.away]?.managerid === viewer;
+  if (m.status === "scheduled" && isManager) rows.push(r(b("Submit result", "league:result:" + id, ButtonStyle.Success), b("Open dispute", "league:dispute:" + id, ButtonStyle.Danger)));
+  if (m.status === "pending") rows.push(r(b("Approve result", "league:approve:" + id, ButtonStyle.Success), b("Reject result", "league:reject:" + id, ButtonStyle.Danger)));
+  rows.push(r(b("Back to matches", "league:matches"), b("Home", "league:home")));
+  const body = "**" + (guild.roles.cache.get(m.home)?.name || "Deleted team") + " vs " + (guild.roles.cache.get(m.away)?.name || "Deleted team") +
+    "**\n**Date:** " + (m.date || "Not scheduled") + "\n**Status:** " + m.status +
+    (m.score ? "\n**Submitted score:** " + m.score.home + "–" + m.score.away + "\n**Submitted by:** <@" + m.submittedBy + ">" : "") +
+    (m.decision ? "\n**Staff decision:** " + m.decision : "");
+  return panel("MATCH #" + id, body, rows, m.status === "approved" ? 0x57f287 : 0x5865f2);
+}
+function disputesView(guild, data) {
+  const list = state(data, guild.id).disputes.filter(d => d.status === "open").slice(-25).reverse();
+  const opts = list.map(d => ({ label: "Dispute #" + d.id + " • Match #" + d.matchId, value: String(d.id), description: d.reason.slice(0, 90) }));
+  const rows = [];
+  if (opts.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:dispute-select").setPlaceholder("Select a dispute").addOptions(opts)));
+  rows.push(r(b("Back", "league:home")));
+  return panel("MATCH DISPUTES", opts.length ? "Select a dispute to inspect it." : "No open disputes.", rows);
+}
+function reviewView(guild, data) {
+  const s = state(data, guild.id);
+  const pending = s.matches.filter(m => m.status === "pending").slice(-25).reverse();
+  const disputes = s.disputes.filter(d => d.status === "open").slice(-25).reverse();
+  const rows = [];
+  if (pending.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:review-match").setPlaceholder("Review submitted results").addOptions(pending.map(m => ({ label: "Match #" + m.id, value: String(m.id), description: (guild.roles.cache.get(m.home)?.name || "?") + " vs " + (guild.roles.cache.get(m.away)?.name || "?") })))));
+  if (disputes.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:review-dispute").setPlaceholder("Review disputes").addOptions(disputes.map(d => ({ label: "Dispute #" + d.id + " • Match #" + d.matchId, value: String(d.id) })))));
+  rows.push(r(b("Back", "league:home")));
+  return panel("STAFF REVIEW", "**Results awaiting approval:** " + pending.length + "\n**Open disputes:** " + disputes.length, rows);
+}
+function disputeView(guild, data, id) {
+  const d = state(data, guild.id).disputes.find(x => x.id === id);
+  if (!d) return panel("DISPUTE NOT FOUND", "This dispute no longer exists.", [r(b("Back", "league:disputes"))], 0xed4245);
+  return panel("DISPUTE #" + id, "**Match:** #" + d.matchId + "\n**Manager:** <@" + d.manager + ">\n**Reason:** " + d.reason + "\n**Evidence:** " + (d.evidence || "Not supplied") + "\n**Status:** " + d.status,
+    [r(b("Uphold", "league:uphold:" + id, ButtonStyle.Success), b("Reject", "league:close:" + id, ButtonStyle.Danger)), r(b("Back", "league:review"))], 0xed8a35);
+}
+function modal(id, title, fields) {
+  return new ModalBuilder().setCustomId(id).setTitle(title).addComponents(...fields.map(f => new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(f.id).setLabel(f.label).setStyle(f.long ? TextInputStyle.Paragraph : TextInputStyle.Short).setMaxLength(f.max || 500).setRequired(!!f.required))));
+}
+function managerFor(data, userId, match) {
+  return data.teams[match.home]?.managerid === userId || data.teams[match.away]?.managerid === userId;
+}
+async function handleInteraction(i) {
+  if (!i.guild) return true;
+  const data = loadData(), s = state(data, i.guild.id), id = i.customId;
+  const staff = canRunLeagueAdmin(i, data);
+  const update = component => i.update({ components: [component] });
+  if (id === "league:home") return update(hub(i.guild, data));
+  if (id === "league:teams") return update(teamsView(i.guild, data));
+  if (id === "league:matches") return update(matchesView(i.guild, data));
+  if (id === "league:standings") return update(standingsView(i.guild, data));
+  if (id === "league:disputes") return update(disputesView(i.guild, data));
+  if (id === "league:review") return staff ? update(reviewView(i.guild, data)) : i.reply({ content: "Only league staff can access this panel.", flags: EPHEMERAL });
+  if (id === "league:create") {
+    if (!staff) return i.reply({ content: "Only league staff can create fixtures.", flags: EPHEMERAL });
+    const roles = Object.keys(data.teams).map(x => i.guild.roles.cache.get(x)).filter(Boolean).slice(0, 25);
+    if (roles.length < 2) return i.reply({ content: "Register at least two teams first.", flags: EPHEMERAL });
+    return i.reply({ components: [panel("CREATE FIXTURE", "Select exactly two registered teams.", [r(new StringSelectMenuBuilder().setCustomId("league:create-teams").setPlaceholder("Select home and away teams").setMinValues(2).setMaxValues(2).addOptions(roles.map(x => ({ label: x.name.slice(0, 100), value: x.id })))), r(b("Cancel", "league:home"))])], flags: V2 | EPHEMERAL });
+  }
+  if (id === "league:create-teams") {
+    if (!staff) return i.reply({ content: "Staff only.", flags: EPHEMERAL });
+    if (i.values[0] === i.values[1]) return i.reply({ content: "A team cannot play itself.", flags: EPHEMERAL });
+    return i.showModal(modal("league:fixture:" + i.values.join(":"), "Create fixture", [{ id: "date", label: "Date and time with timezone", max: 80 }, { id: "notes", label: "Fixture notes", long: true, max: 500 }]));
+  }
+  if (id === "league:match") return update(matchView(i.guild, data, Number(i.values[0]), i.user.id));
+  if (id.startsWith("league:result:")) {
+    const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
+    if (!m || !managerFor(data, i.user.id, m) || m.status !== "scheduled") return i.reply({ content: "Only a participating team manager can submit a result for a scheduled match.", flags: EPHEMERAL });
+    return i.showModal(modal("league:result-submit:" + m.id, "Submit match result", [{ id: "home", label: "Home team score", max: 2, required: true }, { id: "away", label: "Away team score", max: 2, required: true }, { id: "evidence", label: "Evidence link (optional)", max: 500 }]));
+  }
+  if (id.startsWith("league:dispute:")) {
+    const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
+    if (!m || !managerFor(data, i.user.id, m) || m.status === "approved") return i.reply({ content: "Only a participating team manager can dispute a non-final match.", flags: EPHEMERAL });
+    return i.showModal(modal("league:dispute-submit:" + m.id, "Open match dispute", [{ id: "reason", label: "Reason for dispute", long: true, max: 1000, required: true }, { id: "evidence", label: "Evidence link(s)", max: 500 }]));
+  }
+  if (id.startsWith("league:approve:") || id.startsWith("league:reject:")) {
+    if (!staff) return i.reply({ content: "Only league staff can decide results.", flags: EPHEMERAL });
+    const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
+    if (!m || m.status !== "pending") return i.reply({ content: "This result is no longer awaiting review.", flags: EPHEMERAL });
+    if (id.startsWith("league:approve:")) { m.status = "approved"; m.approvedBy = i.user.id; m.approvedAt = Date.now(); }
+    else { m.status = "scheduled"; m.score = null; m.submittedBy = null; m.evidence = ""; }
+    saveData(data); return update(matchView(i.guild, data, m.id, i.user.id));
+  }
+  if (id === "league:review-match") return staff ? update(matchView(i.guild, data, Number(i.values[0]), i.user.id)) : i.reply({ content: "Staff only.", flags: EPHEMERAL });
+  if (id === "league:dispute-select" || id === "league:review-dispute") return id === "league:review-dispute" && !staff ? i.reply({ content: "Staff only.", flags: EPHEMERAL }) : update(disputeView(i.guild, data, Number(i.values[0])));
+  if (id.startsWith("league:uphold:") || id.startsWith("league:close:")) {
+    if (!staff) return i.reply({ content: "Only league staff can decide disputes.", flags: EPHEMERAL });
+    const d = s.disputes.find(x => x.id === Number(id.split(":")[2]));
+    if (!d || d.status !== "open") return i.reply({ content: "This dispute is already closed.", flags: EPHEMERAL });
+    d.status = id.startsWith("league:uphold:") ? "upheld" : "rejected"; d.resolvedBy = i.user.id; d.resolvedAt = Date.now();
+    if (d.status === "upheld") { const m = s.matches.find(x => x.id === d.matchId); if (m) { m.status = "scheduled"; m.score = null; m.submittedBy = null; m.evidence = ""; } }
+    saveData(data); return update(reviewView(i.guild, data));
+  }
+  if (i.isModalSubmit() && id.startsWith("league:fixture:")) {
+    if (!staff) return i.reply({ content: "Staff only.", flags: EPHEMERAL });
+    const parts = id.split(":"), home = parts[2], away = parts[3];
+    if (!i.guild.roles.cache.has(home) || !i.guild.roles.cache.has(away)) return i.reply({ content: "A selected team no longer exists.", flags: EPHEMERAL });
+    const m = { id: s.nextMatchId++, home, away, date: i.fields.getTextInputValue("date").trim(), notes: i.fields.getTextInputValue("notes").trim(), status: "scheduled", createdBy: i.user.id, createdAt: Date.now(), score: null };
+    s.matches.push(m); saveData(data);
+    return i.reply({ components: [panel("FIXTURE CREATED", "Match #" + m.id + " • <@&" + home + "> vs <@&" + away + ">\n**Date:** " + (m.date || "Not scheduled"), [r(b("View matches", "league:matches"), b("League hub", "league:home"))], 0x57f287)], flags: V2 | EPHEMERAL });
+  }
+  if (i.isModalSubmit() && id.startsWith("league:result-submit:")) {
+    const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
+    if (!m || !managerFor(data, i.user.id, m) || m.status !== "scheduled") return i.reply({ content: "You are not authorized to submit this result.", flags: EPHEMERAL });
+    const home = Number(i.fields.getTextInputValue("home")), away = Number(i.fields.getTextInputValue("away"));
+    if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home > 99 || away > 99) return i.reply({ content: "Scores must be whole numbers between 0 and 99.", flags: EPHEMERAL });
+    m.score = { home, away }; m.submittedBy = i.user.id; m.evidence = i.fields.getTextInputValue("evidence").trim(); m.status = "pending"; m.submittedAt = Date.now(); saveData(data);
+    return i.reply({ components: [panel("RESULT SUBMITTED", "The score for match #" + m.id + " is pending staff approval. It will not affect standings until approved.", [r(b("League hub", "league:home"))], 0x57f287)], flags: V2 | EPHEMERAL });
+  }
+  if (i.isModalSubmit() && id.startsWith("league:dispute-submit:")) {
+    const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
+    if (!m || !managerFor(data, i.user.id, m) || m.status === "approved") return i.reply({ content: "You are not authorized to dispute this match.", flags: EPHEMERAL });
+    const reason = i.fields.getTextInputValue("reason").trim();
+    if (reason.length < 10) return i.reply({ content: "Please provide at least 10 characters of detail.", flags: EPHEMERAL });
+    const d = { id: s.nextDisputeId++, matchId: m.id, manager: i.user.id, reason, evidence: i.fields.getTextInputValue("evidence").trim(), status: "open", createdAt: Date.now() };
+    s.disputes.push(d); saveData(data);
+    return i.reply({ components: [panel("DISPUTE SUBMITTED", "Dispute #" + d.id + " for match #" + m.id + " has been sent to league staff.", [r(b("League hub", "league:home"))], 0x57f287)], flags: V2 | EPHEMERAL });
+  }
+  return false;
+}
+module.exports = { command, handleInteraction };
