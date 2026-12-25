@@ -17,6 +17,7 @@ const command = {
   async execute(i) {
     if (!i.guild) return i.reply({ content: "Use this command inside the league server.", flags: EPHEMERAL });
     const data = loadData();
+    if (!canRunLeagueAdmin(i, data)) return i.reply({ content: "You need League Administration access from /config to open this panel.", flags: EPHEMERAL });
     await i.reply({ components: [hub(i.guild, data)], flags: V2 });
   }
 };
@@ -58,7 +59,7 @@ function teamsView(guild, data) {
     return role ? "**" + role.name + "** — Manager: " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant") : null;
   }).filter(Boolean);
   const rows = [];
-  if (entries.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:team-select").setPlaceholder("Select a team to manage").addOptions(entries.slice(0, 25).map(([id]) => ({ label: guild.roles.cache.get(id).name.slice(0, 100), value: id }))));
+  if (entries.length) rows.push(r(new StringSelectMenuBuilder().setCustomId("league:team-select").setPlaceholder("Select a team to manage").addOptions(entries.slice(0, 25).map(([id]) => ({ label: guild.roles.cache.get(id).name.slice(0, 100), value: id })))));
   rows.push(r(b("Register team", "league:register", ButtonStyle.Success), b("Back", "league:home")));
   return panel("TEAMS", list.length ? list.join("\n") : "No registered teams.", rows);
 }
@@ -205,12 +206,12 @@ async function handleInteraction(i) {
   if (id === "league:match") return update(matchView(i.guild, data, Number(i.values[0]), i.user.id, staff));
   if (id.startsWith("league:result:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
-    if (!m || m.status !== "scheduled") return i.reply({ content: "Only a participating team manager can submit a result for a scheduled match.", flags: EPHEMERAL });
+    if (!m || m.status !== "scheduled") return i.reply({ content: "Only a scheduled match can receive a result.", flags: EPHEMERAL });
     return i.showModal(modal("league:result-submit:" + m.id, "Submit match result", [{ id: "home", label: "Home team score", max: 2, required: true }, { id: "away", label: "Away team score", max: 2, required: true }, { id: "evidence", label: "Evidence link (optional)", max: 500 }]));
   }
   if (id.startsWith("league:dispute:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
-    if (!m || m.status === "approved") return i.reply({ content: "Only a participating team manager can dispute a non-final match.", flags: EPHEMERAL });
+    if (!m || m.status === "approved") return i.reply({ content: "Only a non-final match can be disputed.", flags: EPHEMERAL });
     return i.showModal(modal("league:dispute-submit:" + m.id, "Open match dispute", [{ id: "reason", label: "Reason for dispute", long: true, max: 1000, required: true }, { id: "evidence", label: "Evidence link(s)", max: 500 }]));
   }
   if (id.startsWith("league:approve:") || id.startsWith("league:reject:")) {
