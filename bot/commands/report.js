@@ -9,7 +9,7 @@ function reportModal() {
   new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("scope").setLabel("Report type").setPlaceholder("Server violation or League violation").setStyle(TextInputStyle.Short).setMaxLength(60).setRequired(true)),
   new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("reported").setLabel("Person(s) involved (name or ID)").setStyle(TextInputStyle.Short).setMaxLength(200).setRequired(false)),
   new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("details").setLabel("What happened? Include dates/context").setStyle(TextInputStyle.Paragraph).setMaxLength(1500).setRequired(true)),
-  new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("evidence").setLabel("Evidence link(s), if any").setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(false));
+  new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("evidence").setLabel("Evidence link(s), if any").setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(false)));
 }
 const command = {
  data: new SlashCommandBuilder().setName("report").setDescription("Publish the member report and staff ticket panel.").addSubcommand(sub => sub.setName("panel").setDescription("Send the panel to a public channel.").addChannelOption(o => o.setName("channel").setDescription("Public channel for the panel").addChannelTypes(ChannelType.GuildText).setRequired(true))),
