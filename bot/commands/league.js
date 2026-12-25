@@ -267,6 +267,7 @@ async function handleInteraction(i) {
     if (!staff) return i.reply({ content: "Only league staff can decide results.", flags: EPHEMERAL });
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
     if (!m || m.status !== "pending") return i.reply({ content: "This result is no longer awaiting review.", flags: EPHEMERAL });
+    if (id.startsWith("league:approve:") && s.disputes.some(d => d.matchId === m.id && d.status === "open")) return i.reply({ content: "This result cannot be approved while an open dispute exists for the match.", flags: EPHEMERAL });
     if (id.startsWith("league:approve:")) { m.status = "approved"; m.approvedBy = i.user.id; m.approvedAt = Date.now(); }
     else { m.status = "scheduled"; m.score = null; m.submittedBy = null; m.evidence = ""; }
     saveData(data); return update(matchView(i.guild, data, m.id, i.user.id));
@@ -300,6 +301,7 @@ async function handleInteraction(i) {
   if (i.isModalSubmit() && id.startsWith("league:dispute-submit:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
     if (!m || !managerFor(data, i.user.id, m) || m.status === "approved") return i.reply({ content: "You are not authorized to dispute this match.", flags: EPHEMERAL });
+    if (s.disputes.some(d => d.matchId === m.id && d.status === "open")) return i.reply({ content: "There is already an open dispute for this match.", flags: EPHEMERAL });
     const reason = i.fields.getTextInputValue("reason").trim();
     if (reason.length < 10) return i.reply({ content: "Please provide at least 10 characters of detail.", flags: EPHEMERAL });
     const d = { id: s.nextDisputeId++, matchId: m.id, manager: i.user.id, reason, evidence: i.fields.getTextInputValue("evidence").trim(), status: "open", createdAt: Date.now() };
