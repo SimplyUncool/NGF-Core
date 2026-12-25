@@ -15,7 +15,7 @@ const command = {
   async execute(i) {
     if (!i.guild) return i.reply({ content: "Use this command inside the league server.", flags: EPHEMERAL });
     const data = loadData();
-    await i.reply({ components: [hub(i.guild, data)], flags: V2 | EPHEMERAL });
+    await i.reply({ components: [hub(i.guild, data)], flags: V2 });
   }
 };
 
@@ -32,8 +32,9 @@ function r(...items) { return new ActionRowBuilder().addComponents(...items); }
 function b(label, id, style = ButtonStyle.Secondary) { return new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style); }
 function panel(title, body, rows = [], color = 0x5865f2) {
   const c = new ContainerBuilder().setAccentColor(color)
-    .addTextDisplayComponents(t("# " + title + "\n" + body))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+    .addTextDisplayComponents(t("# " + title))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+    .addTextDisplayComponents(t(body));
   for (const row of rows) c.addActionRowComponents(row);
   return c;
 }
@@ -45,8 +46,8 @@ function hub(guild, data) {
   return panel("NEXTGEN FOOTBALL • LEAGUE HUB",
     "League operations in one place.\n\n**Registered teams:** " + teams +
     "\n**Results awaiting staff approval:** " + pending + "\n**Open disputes:** " + disputes,
-    [r(b("Teams", "league:teams"), b("Matches", "league:matches"), b("Standings", "league:standings")),
-     r(b("Disputes", "league:disputes"), b("Staff review", "league:review", ButtonStyle.Primary), b("Create fixture", "league:create", ButtonStyle.Success))]);
+    [r(b("Teams", "league:teams", ButtonStyle.Primary), b("Fixtures", "league:matches"), b("Standings", "league:standings")),
+     r(b("Disputes", "league:disputes"), b("Staff review", "league:review", ButtonStyle.Success))]);
 }
 function teamsView(guild, data) {
   const list = Object.entries(data.teams).map(([id, team]) => {
@@ -125,6 +126,7 @@ async function handleInteraction(i) {
   const data = loadData(), s = state(data, i.guild.id), id = i.customId;
   const staff = canRunLeagueAdmin(i, data);
   const update = component => i.update({ components: [component] });
+  if (!staff) return i.reply({ content: "This league panel is public, but only members on the League Administration access list can use it.", flags: EPHEMERAL });
   if (id === "league:home") return update(hub(i.guild, data));
   if (id === "league:teams") return update(teamsView(i.guild, data));
   if (id === "league:matches") return update(matchesView(i.guild, data));
@@ -145,12 +147,12 @@ async function handleInteraction(i) {
   if (id === "league:match") return update(matchView(i.guild, data, Number(i.values[0]), i.user.id, staff));
   if (id.startsWith("league:result:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
-    if (!m || !managerFor(data, i.user.id, m) || m.status !== "scheduled") return i.reply({ content: "Only a participating team manager can submit a result for a scheduled match.", flags: EPHEMERAL });
+    if (!m || m.status !== "scheduled") return i.reply({ content: "Only a participating team manager can submit a result for a scheduled match.", flags: EPHEMERAL });
     return i.showModal(modal("league:result-submit:" + m.id, "Submit match result", [{ id: "home", label: "Home team score", max: 2, required: true }, { id: "away", label: "Away team score", max: 2, required: true }, { id: "evidence", label: "Evidence link (optional)", max: 500 }]));
   }
   if (id.startsWith("league:dispute:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
-    if (!m || !managerFor(data, i.user.id, m) || m.status === "approved") return i.reply({ content: "Only a participating team manager can dispute a non-final match.", flags: EPHEMERAL });
+    if (!m || m.status === "approved") return i.reply({ content: "Only a participating team manager can dispute a non-final match.", flags: EPHEMERAL });
     return i.showModal(modal("league:dispute-submit:" + m.id, "Open match dispute", [{ id: "reason", label: "Reason for dispute", long: true, max: 1000, required: true }, { id: "evidence", label: "Evidence link(s)", max: 500 }]));
   }
   if (id.startsWith("league:approve:") || id.startsWith("league:reject:")) {
