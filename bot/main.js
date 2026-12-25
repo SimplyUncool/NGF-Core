@@ -44,13 +44,13 @@ const league = require("./commands/league.js");
 const { initializeAuditLogs } = require("./auditLogs.js");
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error("DISCORD_TOKEN is required. Set it in your .env file.");
-const PUBLIC_COMMANDS = new Set(["release", "teamswap", "roster", "teamcreate", "teamdisband", "teamlist", "overroster", "managerswap", "fofill", "promote", "demote", "demand", "lock", "unlock", "purge", "levels"]);
+const PUBLIC_COMMANDS = new Set(["demand", "lock", "unlock", "purge", "levels"]);
 function makePublicInteraction(interaction) { if (!PUBLIC_COMMANDS.has(interaction.commandName)) return interaction; const originalReply = interaction.reply.bind(interaction), originalDeferReply = interaction.deferReply.bind(interaction); interaction.reply = options => originalReply(options && typeof options === "object" && !Array.isArray(options) ? { ...options, ephemeral: false } : options); interaction.deferReply = options => originalDeferReply(options && typeof options === "object" && !Array.isArray(options) ? { ...options, ephemeral: false } : options); return interaction; }
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent], partials: [Partials.Channel] });
 initializeSecurity(client);
 initializeAuditLogs(client);
 const commands = new Collection();
-const commandList = [league.command, offer.command, release.command, teamswap.command, roster.command, teamcreate.command, teamdisband.command, teamlist.command, overroster.command, managerswap.command, teamstaff.fofillCommand, teamstaff.promoteCommand, teamstaff.demoteCommand, demand.command, access.echoCommand, moderation.command, giveaways.command, report.command, lockCmds.lockCommand, lockCmds.unlockCommand, purge.command, config.command, lockdown.command, robloxverify.command, ticketclose.command, invites.command, afkCommand.command, levels.command];
+const commandList = [league.command, offer.command, demand.command, access.echoCommand, moderation.command, giveaways.command, report.command, lockCmds.lockCommand, lockCmds.unlockCommand, purge.command, config.command, lockdown.command, robloxverify.command, ticketclose.command, invites.command, afkCommand.command, levels.command];
 for (const command of commandList) commands.set(command.data.name, command);
 const commandData = commands.map(command => command.data.toJSON());
 const rest = new REST({ version: "10" }).setToken(token);
