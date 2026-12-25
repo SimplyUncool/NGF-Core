@@ -1,8 +1,7 @@
 "use strict";
 
 const {
-  SlashCommandBuilder, MessageFlags, ContainerBuilder, TextDisplayBuilder,
-  SeparatorBuilder, SeparatorSpacingSize, SectionBuilder, ThumbnailBuilder, ActionRowBuilder, ButtonBuilder,
+  SlashCommandBuilder, MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
   ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
 const { loadData, saveData, getRosterLimit } = require("./database.js");
@@ -13,7 +12,6 @@ const { removeAssistantManagerRoleIfUnused } = require("./assistantmanagerrole.j
 const { removePlayerManagerRoleIfUnused } = require("./playermanagerrole.js");
 const { findTeamAccess } = require("./teamstaff.js");
 
-const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 const command = {
   data: new SlashCommandBuilder().setName("league").setDescription("Open the unified NextGen Football league hub."),
@@ -21,7 +19,7 @@ const command = {
     if (!i.guild) return i.reply({ content: "Use this command inside the league server.", flags: EPHEMERAL });
     const data = loadData();
     if (!hasAccess(data, i.user.id, "league_admin", i)) return i.reply({ content: "You need to be added to League Administration in /config to open this panel.", flags: EPHEMERAL });
-    await i.reply({ components: [hub(i.guild, data)], flags: V2 });
+    await i.reply(panelPayload(hub(i.guild, data)));
   }
 };
 
@@ -33,19 +31,14 @@ function state(data, guildId) {
   s.matches ??= []; s.disputes ??= []; s.nextMatchId ??= 1; s.nextDisputeId ??= 1;
   return s;
 }
-function t(content) { return new TextDisplayBuilder().setContent(content); }
 function r(...items) { return new ActionRowBuilder().addComponents(...items); }
 function b(label, id, style = ButtonStyle.Secondary) { return new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style); }
-function titleCase(value) {
-  return String(value).toLowerCase().replace(/\\b[a-z]/g, letter => letter.toUpperCase());
-}
 function panel(title, body, rows = [], color = 0x5865f2) {
-  const c = new ContainerBuilder().setAccentColor(color)
-    .addTextDisplayComponents(t("# " + titleCase(title)))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(t(body));
-  for (const row of rows) c.addActionRowComponents(row);
-  return c;
+  return { embed: new EmbedBuilder().setColor(color).setTitle(title).setDescription(body)
+    .setFooter({ text: "NextGen Football • League Management" }), rows };
+}
+function panelPayload(view, ephemeral = false) {
+  return { embeds: [view.embed], components: view.rows, ...(ephemeral ? { ephemeral: true } : {}) };
 }
 function hub(guild, data) {
   const s = state(data, guild.id);
@@ -137,16 +130,16 @@ async function handleInteraction(i) {
   if (!i.guild) return true;
   const data = loadData(), s = state(data, i.guild.id), id = i.customId;
   const staff = hasAccess(data, i.user.id, "league_admin", i);
-  const update = component => i.update({ components: [component] });
+  const update = view => i.update(panelPayload(view));
   if (!staff) return i.reply({ content: "This league panel is public, but only members on the League Administration access list can use it.", flags: EPHEMERAL });
   if (id === "league:home") return update(hub(i.guild, data));
   if (id === "league:teams") return update(teamsView(i.guild, data));
-  if (id === "league:register") return i.reply({ components: [panel("REGISTER TEAM", "Select the Discord role already created for this team.", [r(new RoleSelectMenuBuilder().setCustomId("league:register-role").setPlaceholder("Select team role").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])], flags: V2 | EPHEMERAL });
+  if (id === "league:register") return i.reply({ ...panelPayload(panel("REGISTER TEAM", "Select the Discord role already created for this team.", [r(new RoleSelectMenuBuilder().setCustomId("league:register-role").setPlaceholder("Select team role").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])), ephemeral: true });
   if (id === "league:register-role") {
     const roleId = i.values[0], role = i.guild.roles.cache.get(roleId);
     if (!role || role.id === i.guild.id || data.teams[roleId]) return i.reply({ content: "Choose a valid, unregistered team role.", flags: EPHEMERAL });
     if ([data.settings.managerRoles[i.guild.id], data.settings.assistantManagerRoles[i.guild.id], data.settings.playerManagerRoles[i.guild.id]].includes(roleId)) return i.reply({ content: "That role is configured as a staff role, not a team role.", flags: EPHEMERAL });
-    return i.update({ components: [panel("APPOINT MANAGER", "Choose the team's first manager.", [r(new UserSelectMenuBuilder().setCustomId("league:register-manager:" + roleId).setPlaceholder("Select manager").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])] });
+    return i.update({ ...panelPayload(panel("APPOINT MANAGER", "Choose the team's first manager.", [r(new UserSelectMenuBuilder().setCustomId("league:register-manager:" + roleId).setPlaceholder("Select manager").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])) });
   }
   if (id.startsWith("league:register-manager:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), userId = i.values[0];
@@ -156,12 +149,12 @@ async function handleInteraction(i) {
     catch (error) { return i.reply({ content: error.message || "I could not assign manager roles.", flags: EPHEMERAL }); }
     data.teams[roleId] = { managerid: userId, staff: { assistant_manager: null, player_manager: null } };
     saveData(data);
-    return i.update({ components: [panel("TEAM REGISTERED", "**" + role.name + "** is now registered.\\nManager: <@" + userId + ">.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
+    return i.update({ ...panelPayload(panel("TEAM REGISTERED", "**" + role.name + "** is now registered.\\nManager: <@" + userId + ">.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)) });
   }
   if (id === "league:team-select") {
     const roleId = i.values[0], team = data.teams[roleId], role = i.guild.roles.cache.get(roleId);
     if (!team || !role) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
-    return i.update({ components: [panel(role.name, "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Roster", "league:roster:" + roleId, ButtonStyle.Primary), b("Add player", "league:add-player:" + roleId, ButtonStyle.Success), b("Release player", "league:release-player:" + roleId, ButtonStyle.Danger)), r(b("Change manager", "league:manager-change:" + roleId), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])] });
+    return i.update({ ...panelPayload(panel(role.name, "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant"), [r(b("Roster", "league:roster:" + roleId, ButtonStyle.Primary), b("Add player", "league:add-player:" + roleId, ButtonStyle.Success), b("Release player", "league:release-player:" + roleId, ButtonStyle.Danger)), r(b("Change manager", "league:manager-change:" + roleId), b("Disband team", "league:disband:" + roleId, ButtonStyle.Danger)), r(b("Back to teams", "league:teams"))])) });
   }
   if (id.startsWith("league:roster:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId];
@@ -170,12 +163,12 @@ async function handleInteraction(i) {
     catch { return i.reply({ content: "I could not load the server member list. Check the Server Members intent.", flags: EPHEMERAL }); }
     const players = getRosterPlayers(role, team);
     const body = players.length ? players.map((member, index) => (index + 1) + ". " + member).join("\\n") : "No players are currently on this team.";
-    return i.reply({ components: [panel(role.name.toUpperCase() + " • ROSTER", "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant") + "\\n**Players:** " + players.length + "/" + getRosterLimit(data, i.guild.id) + "\\n\\n" + body, [r(b("Close", "league:teams"))])], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel(role.name.toUpperCase() + " • ROSTER", "**Manager:** " + (team.managerid ? "<@" + team.managerid + ">" : "Vacant") + "\\n**Players:** " + players.length + "/" + getRosterLimit(data, i.guild.id) + "\\n\\n" + body, [r(b("Close", "league:teams"))])), ephemeral: true });
   }
   if (id.startsWith("league:add-player:")) {
     const roleId = id.split(":")[2];
     if (!data.teams[roleId] || !i.guild.roles.cache.has(roleId)) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
-    return i.reply({ components: [panel("ADD PLAYER", "Select a member to add to this team.", [r(new UserSelectMenuBuilder().setCustomId("league:add-player-select:" + roleId).setPlaceholder("Select player").setMinValues(1).setMaxValues(1))])], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("ADD PLAYER", "Select a member to add to this team.", [r(new UserSelectMenuBuilder().setCustomId("league:add-player-select:" + roleId).setPlaceholder("Select player").setMinValues(1).setMaxValues(1))])), ephemeral: true });
   }
   if (id.startsWith("league:add-player-select:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId], userId = i.values[0];
@@ -191,7 +184,7 @@ async function handleInteraction(i) {
   if (id.startsWith("league:release-player:")) {
     const roleId = id.split(":")[2];
     if (!data.teams[roleId] || !i.guild.roles.cache.has(roleId)) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
-    return i.reply({ components: [panel("RELEASE PLAYER", "Select a player to release from this team.", [r(new UserSelectMenuBuilder().setCustomId("league:release-player-select:" + roleId).setPlaceholder("Select player").setMinValues(1).setMaxValues(1))])], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("RELEASE PLAYER", "Select a player to release from this team.", [r(new UserSelectMenuBuilder().setCustomId("league:release-player-select:" + roleId).setPlaceholder("Select player").setMinValues(1).setMaxValues(1))])), ephemeral: true });
   }
   if (id.startsWith("league:release-player-select:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId], userId = i.values[0];
@@ -204,7 +197,7 @@ async function handleInteraction(i) {
   }
   if (id.startsWith("league:manager-change:")) {
     const roleId = id.split(":")[2];
-    return i.reply({ components: [panel("CHANGE MANAGER", "Select the replacement team manager.", [r(new UserSelectMenuBuilder().setCustomId("league:manager-set:" + roleId).setPlaceholder("Select manager").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("CHANGE MANAGER", "Select the replacement team manager.", [r(new UserSelectMenuBuilder().setCustomId("league:manager-set:" + roleId).setPlaceholder("Select manager").setMinValues(1).setMaxValues(1)), r(b("Cancel", "league:teams"))])), ephemeral: true });
   }
   if (id.startsWith("league:manager-set:")) {
     const roleId = id.split(":")[2], team = data.teams[roleId], role = i.guild.roles.cache.get(roleId), userId = i.values[0];
@@ -214,12 +207,12 @@ async function handleInteraction(i) {
     catch (error) { return i.reply({ content: error.message || "I could not assign manager roles.", flags: EPHEMERAL }); }
     const previous = team.managerid; team.managerid = userId; saveData(data);
     if (previous) await removeFormerManagerRoles(i.guild, previous, role, data, "Removed after manager change by " + i.user.tag);
-    return i.update({ components: [panel("MANAGER UPDATED", "<@" + userId + "> now manages **" + role.name + "**.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
+    return i.update({ ...panelPayload(panel("MANAGER UPDATED", "<@" + userId + "> now manages **" + role.name + "**.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)) });
   }
   if (id.startsWith("league:disband:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId);
     if (!data.teams[roleId] || !role) return i.reply({ content: "That team no longer exists.", flags: EPHEMERAL });
-    return i.reply({ components: [panel("CONFIRM DISBAND", "This removes the team from the league and its team role from every member. This cannot be undone.", [r(b("Confirm disband", "league:disband-confirm:" + roleId, ButtonStyle.Danger), b("Cancel", "league:teams"))], 0xed4245)], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("CONFIRM DISBAND", "This removes the team from the league and its team role from every member. This cannot be undone.", [r(b("Confirm disband", "league:disband-confirm:" + roleId, ButtonStyle.Danger), b("Cancel", "league:teams"))], 0xed4245)), ephemeral: true });
   }
   if (id.startsWith("league:disband-confirm:")) {
     const roleId = id.split(":")[2], role = i.guild.roles.cache.get(roleId), team = data.teams[roleId];
@@ -238,7 +231,7 @@ async function handleInteraction(i) {
     if (team.managerid) await removeFormerManagerRoles(i.guild, team.managerid, role, data, "Team disbanded by " + i.user.tag);
     if (team.staff.assistant_manager) await removeAssistantManagerRoleIfUnused(i.guild, team.staff.assistant_manager, data, "Team disbanded by " + i.user.tag);
     if (team.staff.player_manager) await removePlayerManagerRoleIfUnused(i.guild, team.staff.player_manager, data, "Team disbanded by " + i.user.tag);
-    return i.update({ components: [panel("TEAM DISBANDED", "**" + role.name + "** has been removed from the league.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)] });
+    return i.update({ ...panelPayload(panel("TEAM DISBANDED", "**" + role.name + "** has been removed from the league.", [r(b("Back to teams", "league:teams"), b("League hub", "league:home"))], 0x57f287)) });
   }
   if (id === "league:matches") return update(matchesView(i.guild, data));
   if (id === "league:standings") return update(standingsView(i.guild, data));
@@ -248,7 +241,7 @@ async function handleInteraction(i) {
     if (!staff) return i.reply({ content: "Only league staff can create fixtures.", flags: EPHEMERAL });
     const roles = Object.keys(data.teams).map(x => i.guild.roles.cache.get(x)).filter(Boolean).slice(0, 25);
     if (roles.length < 2) return i.reply({ content: "Register at least two teams first.", flags: EPHEMERAL });
-    return i.reply({ components: [panel("CREATE FIXTURE", "Select exactly two registered teams.", [r(new StringSelectMenuBuilder().setCustomId("league:create-teams").setPlaceholder("Select home and away teams").setMinValues(2).setMaxValues(2).addOptions(roles.map(x => ({ label: x.name.slice(0, 100), value: x.id })))), r(b("Cancel", "league:home"))])], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("CREATE FIXTURE", "Select exactly two registered teams.", [r(new StringSelectMenuBuilder().setCustomId("league:create-teams").setPlaceholder("Select home and away teams").setMinValues(2).setMaxValues(2).addOptions(roles.map(x => ({ label: x.name.slice(0, 100), value: x.id })))), r(b("Cancel", "league:home"))])), ephemeral: true });
   }
   if (id === "league:create-teams") {
     if (!staff) return i.reply({ content: "Staff only.", flags: EPHEMERAL });
@@ -291,7 +284,7 @@ async function handleInteraction(i) {
     if (!i.guild.roles.cache.has(home) || !i.guild.roles.cache.has(away)) return i.reply({ content: "A selected team no longer exists.", flags: EPHEMERAL });
     const m = { id: s.nextMatchId++, home, away, date: i.fields.getTextInputValue("date").trim(), notes: i.fields.getTextInputValue("notes").trim(), status: "scheduled", createdBy: i.user.id, createdAt: Date.now(), score: null };
     s.matches.push(m); saveData(data);
-    return i.reply({ components: [panel("FIXTURE CREATED", "Match #" + m.id + " • <@&" + home + "> vs <@&" + away + ">\n**Date:** " + (m.date || "Not scheduled"), [r(b("View matches", "league:matches"), b("League hub", "league:home"))], 0x57f287)], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("FIXTURE CREATED", "Match #" + m.id + " • <@&" + home + "> vs <@&" + away + ">\n**Date:** " + (m.date || "Not scheduled"), [r(b("View matches", "league:matches"), b("League hub", "league:home"))], 0x57f287)), ephemeral: true });
   }
   if (i.isModalSubmit() && id.startsWith("league:result-submit:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
@@ -299,7 +292,7 @@ async function handleInteraction(i) {
     const home = Number(i.fields.getTextInputValue("home")), away = Number(i.fields.getTextInputValue("away"));
     if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home > 99 || away > 99) return i.reply({ content: "Scores must be whole numbers between 0 and 99.", flags: EPHEMERAL });
     m.score = { home, away }; m.submittedBy = i.user.id; m.evidence = i.fields.getTextInputValue("evidence").trim(); m.status = "pending"; m.submittedAt = Date.now(); saveData(data);
-    return i.reply({ components: [panel("RESULT SUBMITTED", "The score for match #" + m.id + " is pending staff approval. It will not affect standings until approved.", [r(b("League hub", "league:home"))], 0x57f287)], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("RESULT SUBMITTED", "The score for match #" + m.id + " is pending staff approval. It will not affect standings until approved.", [r(b("League hub", "league:home"))], 0x57f287)), ephemeral: true });
   }
   if (i.isModalSubmit() && id.startsWith("league:dispute-submit:")) {
     const m = s.matches.find(x => x.id === Number(id.split(":")[2]));
@@ -309,7 +302,7 @@ async function handleInteraction(i) {
     if (reason.length < 10) return i.reply({ content: "Please provide at least 10 characters of detail.", flags: EPHEMERAL });
     const d = { id: s.nextDisputeId++, matchId: m.id, manager: i.user.id, reason, evidence: i.fields.getTextInputValue("evidence").trim(), status: "open", createdAt: Date.now() };
     s.disputes.push(d); saveData(data);
-    return i.reply({ components: [panel("DISPUTE SUBMITTED", "Dispute #" + d.id + " for match #" + m.id + " has been sent to league staff.", [r(b("League hub", "league:home"))], 0x57f287)], flags: V2 | EPHEMERAL });
+    return i.reply({ ...panelPayload(panel("DISPUTE SUBMITTED", "Dispute #" + d.id + " for match #" + m.id + " has been sent to league staff.", [r(b("League hub", "league:home"))], 0x57f287)), ephemeral: true });
   }
   return false;
 }
